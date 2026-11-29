@@ -1,0 +1,6 @@
+{
+  "name": "XracinG+",
+  "description": "SimRacing simulator featuring the Group B Audi Sport Quattro S1, procedural 3D circuits, AWD turbo physics, telemetry HUD, and 5-cylinder Web Audio synthesis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
