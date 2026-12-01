@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DrivingHUD } from './components/DrivingHUD';
+import { FestivalGarageModal } from './components/FestivalGarageModal';
 import { MainMenu } from './components/MainMenu';
 import { PauseModal } from './components/PauseModal';
+import { WorldMapModal } from './components/WorldMapModal';
 import {
   loadControlBindings,
   saveControlBindings,
@@ -14,6 +16,7 @@ import {
   DEFAULT_TUNING_BY_CAR,
   getTunedCarMetrics,
   type CarId,
+  type CarSetup,
   type CarTuning,
   type GameConfig,
   type MinimapTrackData,
@@ -49,17 +52,6 @@ const INITIAL_TELEMETRY: TelemetryData = {
   surface: 'Szuter leśny',
   dirtLevel: 0,
   airborne: false,
-  health: 100,
-  wrecked: false,
-  damage: {
-    overall: 100,
-    front: 100,
-    rear: 100,
-    left: 100,
-    right: 100,
-    engine: 100,
-    wheels: [100, 100, 100, 100],
-  },
   isPointToPoint: true,
   isFreeRoam: false,
   distanceKm: 0,
@@ -77,6 +69,11 @@ const INITIAL_TELEMETRY: TelemetryData = {
   playerHeading: 0,
   aiPos: null,
   positionInRace: 1,
+  lastJumpMeters: 0,
+  bestJumpMeters: 0,
+  speedTrapKmh: 0,
+  washFlash: false,
+  nearbyFestival: null,
 };
 
 export default function App() {
@@ -85,6 +82,15 @@ export default function App() {
 
   const [config, setConfig] = useState<GameConfig>(INITIAL_CONFIG);
   const [tuningByCar, setTuningByCar] = useState<Record<CarId, CarTuning>>(() => ({
+    gt3rs: { ...DEFAULT_TUNING_BY_CAR.gt3rs },
+    raptor: { ...DEFAULT_TUNING_BY_CAR.raptor },
+    lfa: { ...DEFAULT_TUNING_BY_CAR.lfa },
+    r34: { ...DEFAULT_TUNING_BY_CAR.r34 },
+    dakar: { ...DEFAULT_TUNING_BY_CAR.dakar },
+    monster: { ...DEFAULT_TUNING_BY_CAR.monster },
+    f40: { ...DEFAULT_TUNING_BY_CAR.f40 },
+    supra: { ...DEFAULT_TUNING_BY_CAR.supra },
+    m3e30: { ...DEFAULT_TUNING_BY_CAR.m3e30 },
     quattro: { ...DEFAULT_TUNING_BY_CAR.quattro },
     subaru: { ...DEFAULT_TUNING_BY_CAR.subaru },
     silvia: { ...DEFAULT_TUNING_BY_CAR.silvia },
@@ -92,12 +98,15 @@ export default function App() {
     abarth: { ...DEFAULT_TUNING_BY_CAR.abarth },
     alfa: { ...DEFAULT_TUNING_BY_CAR.alfa },
     senna: { ...DEFAULT_TUNING_BY_CAR.senna },
+    f1: { ...DEFAULT_TUNING_BY_CAR.f1 },
   }));
   const [bindings, setBindings] = useState<ControlBindings>(() =>
     loadControlBindings()
   );
   const [inGame, setInGame] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [worldMapOpen, setWorldMapOpen] = useState(false);
+  const [festivalOpen, setFestivalOpen] = useState(false);
   const [hudHidden, setHudHidden] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [minimapData, setMinimapData] = useState<MinimapTrackData | null>(null);
@@ -105,6 +114,12 @@ export default function App() {
 
   const inGameRef = useRef(inGame);
   inGameRef.current = inGame;
+  const worldMapOpenRef = useRef(worldMapOpen);
+  worldMapOpenRef.current = worldMapOpen;
+  const festivalOpenRef = useRef(festivalOpen);
+  festivalOpenRef.current = festivalOpen;
+  const nearbyFestivalRef = useRef(telemetry.nearbyFestival);
+  nearbyFestivalRef.current = telemetry.nearbyFestival;
 
   useEffect(() => {
     const container = mountRef.current;
@@ -114,6 +129,18 @@ export default function App() {
       onTelemetry: (data) => setTelemetry(data),
       onPauseToggle: () => {
         if (!inGameRef.current) return;
+        if (worldMapOpenRef.current) {
+          setWorldMapOpen(false);
+          setPaused(false);
+          sceneRef.current?.setPaused(false);
+          return;
+        }
+        if (festivalOpenRef.current) {
+          setFestivalOpen(false);
+          setPaused(false);
+          sceneRef.current?.setPaused(false);
+          return;
+        }
         setPaused((prev) => {
           const next = !prev;
           sceneRef.current?.setPaused(next);
@@ -123,6 +150,32 @@ export default function App() {
       onHudToggle: () => {
         if (!inGameRef.current) return;
         setHudHidden((prev) => !prev);
+      },
+      onMapToggle: () => {
+        if (!inGameRef.current) return;
+        if (worldMapOpenRef.current) {
+          setWorldMapOpen(false);
+          setPaused(false);
+          sceneRef.current?.setPaused(false);
+        } else {
+          setFestivalOpen(false);
+          setWorldMapOpen(true);
+          setPaused(true);
+          sceneRef.current?.setPaused(true);
+        }
+      },
+      onFestivalOpen: () => {
+        if (!inGameRef.current) return;
+        if (festivalOpenRef.current) {
+          setFestivalOpen(false);
+          setPaused(false);
+          sceneRef.current?.setPaused(false);
+        } else if (nearbyFestivalRef.current) {
+          setWorldMapOpen(false);
+          setFestivalOpen(true);
+          setPaused(true);
+          sceneRef.current?.setPaused(true);
+        }
       },
       onContextLost: (lost) => setContextLost(lost),
       onMinimapReady: (data) => setMinimapData(data),
@@ -147,13 +200,14 @@ export default function App() {
       const nextTuning = tuningByCar[carId];
       const spec = CARS[carId];
       const metrics = getTunedCarMetrics(spec, nextTuning);
-      const nextBoost = spec.naturallyAspirated
+      const baseRef = Math.max(1.8, spec.defaultMaxBoost || 1.9);
+      const nextBoost = metrics.naturallyAspirated
         ? 0
         : nextTuning.engineStage === 3
           ? 2.4
           : nextTuning.engineStage === 2
-            ? Math.min(metrics.maxBoostLimit, Number((spec.defaultMaxBoost + 0.2).toFixed(1)))
-            : spec.defaultMaxBoost;
+            ? Math.min(metrics.maxBoostLimit, Number((baseRef + 0.2).toFixed(1)))
+            : Math.min(metrics.maxBoostLimit, baseRef);
       const next: GameConfig = {
         ...config,
         carId,
@@ -174,16 +228,23 @@ export default function App() {
 
       const spec = CARS[carId];
       const metrics = getTunedCarMetrics(spec, updated);
-      let nextBoost = spec.naturallyAspirated ? 0 : config.setup.maxBoost;
-      if (patch.engineStage !== undefined && !spec.naturallyAspirated) {
+      const baseRef = Math.max(1.8, spec.defaultMaxBoost || 1.9);
+      let nextBoost = metrics.naturallyAspirated ? 0 : config.setup.maxBoost;
+      if (metrics.naturallyAspirated) {
+        nextBoost = 0;
+      } else if (
+        patch.engineStage !== undefined ||
+        patch.engineSwap !== undefined ||
+        patch.forcedInduction !== undefined
+      ) {
         nextBoost =
-          patch.engineStage === 3
+          updated.engineStage === 3
             ? 2.4
-            : patch.engineStage === 2
-              ? Math.min(metrics.maxBoostLimit, Number((spec.defaultMaxBoost + 0.2).toFixed(1)))
-              : spec.defaultMaxBoost;
+            : updated.engineStage === 2
+              ? Math.min(metrics.maxBoostLimit, Number((baseRef + 0.2).toFixed(1)))
+              : Math.min(metrics.maxBoostLimit, Math.max(1.8, nextBoost || baseRef));
       } else {
-        nextBoost = spec.naturallyAspirated ? 0 : Math.min(metrics.maxBoostLimit, nextBoost);
+        nextBoost = Math.min(metrics.maxBoostLimit, Math.max(1.5, nextBoost));
       }
 
       const next: GameConfig = {
@@ -210,6 +271,15 @@ export default function App() {
     sceneRef.current?.updateConfig(next);
   }, [config]);
 
+  const handleChangeSetup = useCallback(
+    (setup: CarSetup) => {
+      const next: GameConfig = { ...config, setup };
+      setConfig(next);
+      sceneRef.current?.updateConfig(next);
+    },
+    [config]
+  );
+
   const handleBindingsChange = useCallback((next: ControlBindings) => {
     setBindings(next);
     saveControlBindings(next);
@@ -219,23 +289,31 @@ export default function App() {
   const handleStart = useCallback(() => {
     setInGame(true);
     setPaused(false);
+    setWorldMapOpen(false);
+    setFestivalOpen(false);
     setHudHidden(false);
     sceneRef.current?.startSession(config);
   }, [config]);
 
   const handleResume = useCallback(() => {
     setPaused(false);
+    setWorldMapOpen(false);
+    setFestivalOpen(false);
     sceneRef.current?.setPaused(false);
   }, []);
 
   const handleReset = useCallback(() => {
     sceneRef.current?.resetCar();
     setPaused(false);
+    setWorldMapOpen(false);
+    setFestivalOpen(false);
     sceneRef.current?.setPaused(false);
   }, []);
 
   const handleExitToMenu = useCallback(() => {
     setPaused(false);
+    setWorldMapOpen(false);
+    setFestivalOpen(false);
     setInGame(false);
     sceneRef.current?.exitToMenu();
   }, []);
@@ -247,6 +325,40 @@ export default function App() {
   const handlePauseFromHud = useCallback(() => {
     setPaused(true);
     sceneRef.current?.setPaused(true);
+  }, []);
+
+  const handleOpenMap = useCallback(() => {
+    setFestivalOpen(false);
+    setWorldMapOpen(true);
+    setPaused(true);
+    sceneRef.current?.setPaused(true);
+  }, []);
+
+  const handleCloseMap = useCallback(() => {
+    setWorldMapOpen(false);
+    setPaused(false);
+    sceneRef.current?.setPaused(false);
+  }, []);
+
+  const handleFastTravel = useCallback((x: number, z: number) => {
+    sceneRef.current?.teleportTo(x, z);
+    setWorldMapOpen(false);
+    setPaused(false);
+    sceneRef.current?.setPaused(false);
+  }, []);
+
+  const handleOpenFestival = useCallback(() => {
+    if (!telemetry.nearbyFestival) return;
+    setWorldMapOpen(false);
+    setFestivalOpen(true);
+    setPaused(true);
+    sceneRef.current?.setPaused(true);
+  }, [telemetry.nearbyFestival]);
+
+  const handleCloseFestival = useCallback(() => {
+    setFestivalOpen(false);
+    setPaused(false);
+    sceneRef.current?.setPaused(false);
   }, []);
 
   return (
@@ -292,14 +404,43 @@ export default function App() {
           hudHidden={hudHidden}
           onToggleHud={() => setHudHidden((prev) => !prev)}
           onCycleCamera={handleCycleCamera}
+          onOpenMap={handleOpenMap}
+          onOpenFestival={handleOpenFestival}
           onPause={handlePauseFromHud}
           onReset={handleReset}
           onExitToMenu={handleExitToMenu}
         />
       )}
 
+      {/* Interactive Full World Map [M] */}
+      {inGame && worldMapOpen && (
+        <WorldMapModal
+          trackData={minimapData}
+          playerPos={telemetry.playerPos}
+          playerHeading={telemetry.playerHeading}
+          aiPos={telemetry.aiPos}
+          onFastTravel={handleFastTravel}
+          onClose={handleCloseMap}
+        />
+      )}
+
+      {/* In-Game Horizon Festival Outpost Garage [F] */}
+      {inGame && festivalOpen && (
+        <FestivalGarageModal
+          festivalLabel={telemetry.nearbyFestival?.label ?? 'Festiwal Horizon'}
+          festivalBiome={telemetry.nearbyFestival?.biome ?? 'Horizon'}
+          config={config}
+          tuningByCar={tuningByCar}
+          onSelectCar={handleSelectCar}
+          onChangeTuning={handleChangeTuning}
+          onResetTuning={handleResetTuning}
+          onChangeSetup={handleChangeSetup}
+          onClose={handleCloseFestival}
+        />
+      )}
+
       {/* Pause Modal */}
-      {inGame && paused && (
+      {inGame && paused && !worldMapOpen && !festivalOpen && (
         <PauseModal
           onResume={handleResume}
           onReset={handleReset}

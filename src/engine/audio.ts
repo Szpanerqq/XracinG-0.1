@@ -1,6 +1,12 @@
+import type {
+  EngineSoundType,
+  ExhaustType,
+  ForcedInductionType,
+} from '../types/racing';
+
 /**
- * Procedural Web Audio synthesizer for the 2.1L 5-cylinder turbo Audi Sport Quattro S1.
- * Includes R5 warble harmonics, dynamic intake filter, turbo spool whistle,
+ * Procedural Web Audio synthesizer for multi-cylinder engines.
+ * Supports firing harmonics, dynamic intake/exhaust filter, turbo & supercharger whine,
  * wastegate BOV flutter, tire squeal, off-track gravel rumble, and barrier impacts.
  */
 export class SoundEngine {
@@ -34,7 +40,6 @@ export class SoundEngine {
     this.masterGain.gain.value = soundEnabled ? 0.34 : 0;
     this.masterGain.connect(this.ctx.destination);
 
-    // Dynamic lowpass filter for 5-cylinder intake & exhaust growl
     this.engineFilter = this.ctx.createBiquadFilter();
     this.engineFilter.type = 'lowpass';
     this.engineFilter.frequency.value = 520;
@@ -45,7 +50,6 @@ export class SoundEngine {
     this.engineGain.gain.value = 0.24;
     this.engineGain.connect(this.engineFilter);
 
-    // 5-cylinder 4-stroke harmonic stack
     this.osc1 = this.ctx.createOscillator();
     this.osc1.type = 'sawtooth';
     this.osc1.connect(this.engineGain);
@@ -61,7 +65,7 @@ export class SoundEngine {
     this.subOsc.connect(subGain);
     subGain.connect(this.engineGain);
 
-    // Turbo spool whistle
+    // Turbo / Supercharger whistle
     this.turboOsc = this.ctx.createOscillator();
     this.turboOsc.type = 'sine';
     this.turboGain = this.ctx.createGain();
@@ -126,7 +130,9 @@ export class SoundEngine {
     turboBar: number,
     slipAmount: number,
     offTrackSpeed: number,
-    engineType: 'r5' | 'tdi' | 'sr20' | 'ej20' | 'twin2' | 'alfa4' | 'v8tt' = 'r5'
+    engineType: EngineSoundType = 'r5',
+    exhaustType: ExhaustType = 'stock',
+    forcedInduction: ForcedInductionType = 'stock'
   ): void {
     if (!this.initialized || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
@@ -139,7 +145,14 @@ export class SoundEngine {
     const isTwin2 = engineType === 'twin2';
     const isAlfa4 = engineType === 'alfa4';
     const isV8tt = engineType === 'v8tt';
-    // Firing frequencies: Twin2=1.0, TDI=1.85, EJ20=1.92, SR20=2.0, Alfa4=2.08, R5=2.5, V8TT=3.45
+    const isV6F1 = engineType === 'v6f1';
+    const isV8sc = engineType === 'v8sc';
+    const is2jz = engineType === '2jz';
+    const isS14 = engineType === 's14';
+    const isRb26 = engineType === 'rb26';
+    const isBoxer6 = engineType === 'boxer6';
+    const isV10 = engineType === 'v10';
+
     const firingMult = isTwin2
       ? 1.08
       : isTdi
@@ -148,11 +161,23 @@ export class SoundEngine {
           ? 1.92
           : isSr20
             ? 2.0
-            : isAlfa4
-              ? 2.08
-              : isV8tt
-                ? 3.45
-                : 2.5;
+            : isS14
+              ? 2.02
+              : isAlfa4
+                ? 2.08
+                : isBoxer6
+                  ? 2.85
+                  : is2jz || isV6F1
+                    ? 3.0
+                    : isRb26
+                      ? 3.12
+                      : isV8sc
+                        ? 3.2
+                        : isV8tt
+                          ? 3.45
+                          : isV10
+                            ? 4.25
+                            : 2.5;
     const baseFreq = Math.max(20, (rpm / 60) * firingMult);
     this.osc1?.frequency.setTargetAtTime(baseFreq, now, 0.02);
     this.osc2?.frequency.setTargetAtTime(
@@ -161,15 +186,13 @@ export class SoundEngine {
           ? 1.5
           : isTdi
             ? 1.33
-            : isEj20
+            : isEj20 || isV8sc || isBoxer6
               ? 1.25
-              : isV8tt
+              : isV8tt || isAlfa4 || isV6F1 || is2jz || isRb26 || isV10
                 ? 1.5
-                : isAlfa4
-                  ? 1.5
-                  : isSr20
-                    ? 2.0
-                    : 1.5),
+                : isSr20 || isS14
+                  ? 2.0
+                  : 1.5),
       now,
       0.02
     );
@@ -179,40 +202,105 @@ export class SoundEngine {
       ? 5200
       : isTwin2
         ? 6800
-        : isAlfa4
-          ? 7700
-          : isEj20
-            ? 7900
-            : isSr20
-              ? 8000
-              : isV8tt
-                ? 8600
-                : 8400;
-    const filterCutoff = isTdi
+        : isV8sc
+          ? 7400
+          : isAlfa4
+            ? 7700
+            : isBoxer6
+              ? 7800
+              : isEj20 || isS14
+                ? 7900
+                : isSr20
+                  ? 8000
+                  : is2jz
+                    ? 8300
+                    : isRb26
+                      ? 8500
+                      : isV8tt
+                        ? 8600
+                        : isV10
+                          ? 9200
+                          : isV6F1
+                            ? 13500
+                            : 8400;
+    const baseCutoff = isTdi
       ? 260 + throttle * 320 + (rpm / maxRpm) * 380
       : isTwin2
         ? 290 + throttle * 410 + (rpm / maxRpm) * 430
-        : isAlfa4
-          ? 420 + throttle * 610 + (rpm / maxRpm) * 680
-          : isV8tt
-            ? 490 + throttle * 680 + (rpm / maxRpm) * 760
-            : isSr20
-              ? 440 + throttle * 580 + (rpm / maxRpm) * 620
-              : isEj20
-                ? 340 + throttle * 460 + (rpm / maxRpm) * 500
-                : 380 + throttle * 480 + (rpm / maxRpm) * 520;
-    this.engineFilter?.frequency.setTargetAtTime(filterCutoff, now, 0.03);
+        : isV8sc
+          ? 300 + throttle * 440 + (rpm / maxRpm) * 460
+          : isV10
+            ? 560 + throttle * 780 + (rpm / maxRpm) * 960
+            : isS14
+              ? 460 + throttle * 640 + (rpm / maxRpm) * 720
+              : isAlfa4
+                ? 420 + throttle * 610 + (rpm / maxRpm) * 680
+                : isV6F1
+                  ? 640 + throttle * 860 + (rpm / maxRpm) * 1120
+                  : isV8tt
+                    ? 490 + throttle * 680 + (rpm / maxRpm) * 760
+                    : is2jz || isRb26
+                      ? 450 + throttle * 610 + (rpm / maxRpm) * 700
+                      : isBoxer6
+                        ? 390 + throttle * 540 + (rpm / maxRpm) * 620
+                        : isSr20
+                          ? 440 + throttle * 580 + (rpm / maxRpm) * 620
+                          : isEj20
+                            ? 340 + throttle * 460 + (rpm / maxRpm) * 500
+                            : 380 + throttle * 480 + (rpm / maxRpm) * 520;
+    const exhaustCutoffMult =
+      exhaustType === 'titanium' ? 1.42 : exhaustType === 'sport' ? 1.18 : 1.0;
+    this.engineFilter?.frequency.setTargetAtTime(baseCutoff * exhaustCutoffMult, now, 0.03);
 
-    const vol = 0.18 + throttle * 0.28 + (rpm / maxRpm) * 0.16;
-    this.engineGain?.gain.setTargetAtTime(vol, now, 0.03);
+    const exhaustVolMult = exhaustType === 'titanium' ? 1.24 : exhaustType === 'sport' ? 1.1 : 1.0;
+    const vol = (0.18 + throttle * 0.28 + (rpm / maxRpm) * 0.16) * exhaustVolMult;
+    this.engineGain?.gain.setTargetAtTime(Math.min(0.68, vol), now, 0.03);
 
+    const isSupercharger =
+      forcedInduction === 'supercharger' ||
+      (forcedInduction === 'stock' && isV8sc);
+    const boostBaseFreq = isSupercharger
+      ? 2350 + (rpm / maxRpm) * 1200
+      : isV6F1
+        ? 2650
+        : isV8tt
+          ? 2100
+          : is2jz || isRb26
+            ? 1980
+            : isBoxer6
+              ? 1880
+              : isTdi
+                ? 1750
+                : isSr20
+                  ? 1850
+                  : isEj20
+                    ? 1680
+                    : 1620;
     this.turboOsc?.frequency.setTargetAtTime(
-      (isV8tt ? 2100 : isTdi ? 1750 : isSr20 ? 1850 : isEj20 ? 1680 : 1550) + turboBar * 1950,
+      boostBaseFreq + turboBar * (isSupercharger ? 2450 : 1950),
       now,
       0.05
     );
+    const hasFi =
+      forcedInduction !== 'stock' || (!isS14 && !isTwin2 && !isAlfa4 && !isV10);
     this.turboGain?.gain.setTargetAtTime(
-      Math.max(0, turboBar * (isV8tt ? 0.055 : isSr20 ? 0.052 : 0.046)),
+      !hasFi || turboBar <= 0.01
+        ? 0
+        : Math.max(
+            0,
+            turboBar *
+              (isSupercharger
+                ? 0.068
+                : isV6F1
+                  ? 0.062
+                  : isV8tt || isRb26
+                    ? 0.056
+                    : is2jz
+                      ? 0.054
+                      : isSr20
+                        ? 0.052
+                        : 0.048)
+          ),
       now,
       0.05
     );

@@ -24,7 +24,6 @@ import {
   type KeyAction,
 } from './input';
 import {
-  applyCarDamage,
   createInitialAIState,
   createInitialCarState,
   resetCarsToStart,
@@ -33,7 +32,13 @@ import {
   stepPlayerPhysics,
   WHEEL_RADIUS,
 } from './physics';
-import { buildTrackScene, type BuiltTrack } from './tracks';
+import {
+  buildTrackScene,
+  freeRoamBiomeAt,
+  freeRoamHeightAt,
+  HORIZON_FESTIVALS,
+  type BuiltTrack,
+} from './tracks';
 import { createHighwayTraffic, type TrafficSystem } from './traffic';
 
 const _forward = new THREE.Vector3();
@@ -64,7 +69,7 @@ function createSkyDome(): {
     sunGlow: { value: 0.25 },
     sunDir: { value: new THREE.Vector3(0.45, 0.35, -0.82).normalize() },
   };
-  const geo = new THREE.SphereGeometry(1850, 24, 16);
+  const geo = new THREE.SphereGeometry(9500, 28, 18);
   const mat = new THREE.ShaderMaterial({
     uniforms,
     side: THREE.BackSide,
@@ -214,6 +219,8 @@ export class SceneManager {
   private onTelemetry: (data: TelemetryData) => void;
   private onPauseToggle: () => void;
   private onHudToggle?: () => void;
+  private onMapToggle?: () => void;
+  private onFestivalOpen?: () => void;
   private onContextLost: (lost: boolean) => void;
   private onMinimapReady: (data: MinimapTrackData) => void;
 
@@ -224,6 +231,8 @@ export class SceneManager {
       onTelemetry: (data: TelemetryData) => void;
       onPauseToggle: () => void;
       onHudToggle?: () => void;
+      onMapToggle?: () => void;
+      onFestivalOpen?: () => void;
       onContextLost: (lost: boolean) => void;
       onMinimapReady: (data: MinimapTrackData) => void;
     }
@@ -237,6 +246,8 @@ export class SceneManager {
     this.onTelemetry = callbacks.onTelemetry;
     this.onPauseToggle = callbacks.onPauseToggle;
     this.onHudToggle = callbacks.onHudToggle;
+    this.onMapToggle = callbacks.onMapToggle;
+    this.onFestivalOpen = callbacks.onFestivalOpen;
     this.onContextLost = callbacks.onContextLost;
     this.onMinimapReady = callbacks.onMinimapReady;
 
@@ -271,7 +282,7 @@ export class SceneManager {
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(62, w / h, 0.1, 2600);
+    this.camera = new THREE.PerspectiveCamera(62, w / h, 0.1, 12000);
 
     // Atmospheric gradient sky dome
     this.skyDome = createSkyDome();
@@ -423,16 +434,26 @@ export class SceneManager {
   }
 
   private pickAiCarId(playerCarId: CarId): CarId {
+    if (playerCarId === 'gt3rs') return 'senna';
+    if (playerCarId === 'raptor') return 'dakar';
+    if (playerCarId === 'lfa') return 'senna';
+    if (playerCarId === 'r34') return 'supra';
+    if (playerCarId === 'dakar') return 'subaru';
+    if (playerCarId === 'monster') return 'subaru';
+    if (playerCarId === 'f40') return 'senna';
+    if (playerCarId === 'supra') return 'silvia';
+    if (playerCarId === 'm3e30') return 'alfa';
     if (playerCarId === 'subaru') return 'quattro';
     if (playerCarId === 'quattro') return 'subaru';
-    if (playerCarId === 'silvia') return 'quattro';
+    if (playerCarId === 'silvia') return 'supra';
     if (playerCarId === 'abarth') return 'alfa';
-    if (playerCarId === 'alfa') return 'abarth';
-    if (playerCarId === 'senna') return 'silvia';
+    if (playerCarId === 'alfa') return 'm3e30';
+    if (playerCarId === 'senna') return 'f40';
+    if (playerCarId === 'f1') return 'senna';
     return 'silvia';
   }
 
-  private loadCarModels(carId: CarId): void {
+  private loadCarModels(carId: CarId, preservePosition = false): void {
     if (this.currentCarId === carId) return;
     this.scene.remove(this.playerModel.root);
     this.scene.remove(this.aiModel.root);
@@ -448,7 +469,26 @@ export class SceneManager {
     this.aiModel.root.visible = this.config.sessionMode === 'ai';
 
     this.applyTimeOfDay(this.config.timeOfDay);
-    this.resetCar();
+    if (preservePosition && this.track) {
+      const isFreeRoam = Boolean(TRACKS[this.config.trackId].isFreeRoam);
+      if (isFreeRoam) {
+        this.playerState.pos.y = freeRoamHeightAt(this.playerState.pos.x, this.playerState.pos.z);
+      }
+      this.playerState.vel.set(0, 0, 0);
+      this.playerState.velY = 0;
+      this.playerState.airborne = false;
+      this.playerState.angularVel = 0;
+      this.playerState.gear = 1;
+      this.playerState.rpm = CARS[carId].idleRpm;
+      const lightsActive =
+        this.config.headlightsOn ||
+        this.config.timeOfDay === 'night' ||
+        this.config.timeOfDay === 'sunset';
+      this.playerModel.setHeadlightsEnabled(lightsActive);
+      this.syncCarsVisuals(0);
+    } else {
+      this.resetCar();
+    }
   }
 
   private applyTimeOfDay(tod: TimeOfDay): void {
@@ -460,7 +500,7 @@ export class SceneManager {
       this.scene.background = new THREE.Color(0x8ab8e2);
       this.scene.fog = new THREE.FogExp2(
         0x9ec5e6,
-        isHighway ? 0.0007 : isHorizon ? 0.00055 : 0.00125
+        isHighway ? 0.0007 : isHorizon ? 0.00028 : 0.00125
       );
       this.skyDome.uniforms.topColor.value.setHex(0x285ea8);
       this.skyDome.uniforms.horizonColor.value.setHex(0x9ec5e6);
@@ -488,7 +528,7 @@ export class SceneManager {
       this.scene.background = new THREE.Color(0xd97b59);
       this.scene.fog = new THREE.FogExp2(
         0xc46b54,
-        isHighway ? 0.0009 : isHorizon ? 0.0008 : 0.0016
+        isHighway ? 0.0009 : isHorizon ? 0.00044 : 0.0016
       );
       this.skyDome.uniforms.topColor.value.setHex(0x2d244e);
       this.skyDome.uniforms.horizonColor.value.setHex(0xe28354);
@@ -515,7 +555,7 @@ export class SceneManager {
       this.scene.background = new THREE.Color(0x070b14);
       this.scene.fog = new THREE.FogExp2(
         0x090e1a,
-        isHighway ? 0.0013 : isHorizon ? 0.0011 : 0.003
+        isHighway ? 0.0013 : isHorizon ? 0.00066 : 0.003
       );
       this.skyDome.uniforms.topColor.value.setHex(0x040710);
       this.skyDome.uniforms.horizonColor.value.setHex(
@@ -542,8 +582,7 @@ export class SceneManager {
     }
 
     const lightsActive =
-      !this.playerState.wrecked &&
-      (this.config.headlightsOn || tod === 'night' || tod === 'sunset');
+      this.config.headlightsOn || tod === 'night' || tod === 'sunset';
     this.playerModel.setHeadlightsEnabled(lightsActive);
     this.aiModel.headlightMat.emissiveIntensity = lightsActive ? 2.0 : 0.35;
   }
@@ -564,7 +603,7 @@ export class SceneManager {
     };
 
     if (carChanged) {
-      this.loadCarModels(next.carId);
+      this.loadCarModels(next.carId, this.inGame && !trackChanged);
     } else if (tuningChanged) {
       this.playerModel.applyTuning(this.config.tuning);
     }
@@ -609,6 +648,57 @@ export class SceneManager {
     this.inGame = false;
     this.paused = false;
     this.resetCar();
+  }
+
+  public teleportTo(x: number, z: number, heading?: number): void {
+    if (!this.track) return;
+    const isFreeRoam = Boolean(TRACKS[this.config.trackId].isFreeRoam);
+    const samples = this.track.samples;
+    let bestIdx = 0;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < samples.length; i++) {
+      const dx = x - samples[i].pos.x;
+      const dz = z - samples[i].pos.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestIdx = i;
+      }
+    }
+
+    const destY = isFreeRoam ? freeRoamHeightAt(x, z) : samples[bestIdx].pos.y;
+    const destX = isFreeRoam ? x : samples[bestIdx].pos.x;
+    const destZ = isFreeRoam ? z : samples[bestIdx].pos.z;
+
+    this.playerState.pos.set(destX, destY, destZ);
+    this.playerState.vel.set(0, 0, 0);
+    this.playerState.velY = 0;
+    this.playerState.airborne = false;
+    this.playerState.landingImpact = 0;
+    this.playerState.angularVel = 0;
+    this.playerState.slip = 0;
+    this.playerState.driftAngleDeg = 0;
+    this.playerState.gear = 1;
+    this.playerState.rpm = CARS[this.config.carId].idleRpm;
+    this.playerState.closestIdx = bestIdx;
+    if (heading !== undefined) {
+      this.playerState.heading = heading;
+    } else if (!isFreeRoam) {
+      const s = samples[bestIdx];
+      this.playerState.heading = Math.atan2(-s.tangent.x, -s.tangent.z);
+    }
+
+    this.syncCarsVisuals(0);
+    _forward.set(-Math.sin(this.playerState.heading), 0, -Math.cos(this.playerState.heading));
+    this.camSmoothPos
+      .copy(this.playerState.pos)
+      .addScaledVector(_forward, -6.2)
+      .add(new THREE.Vector3(0, 2.35, 0));
+    this.camSmoothLook
+      .copy(this.playerState.pos)
+      .addScaledVector(_forward, 6.2)
+      .add(new THREE.Vector3(0, 0.9, 0));
+    this.emitTelemetry(performance.now(), true);
   }
 
   public resetCar(): void {
@@ -681,12 +771,26 @@ export class SceneManager {
     const car = this.playerState;
     const speed = car.vel.length();
     const isRally = TRACKS[this.config.trackId].environment === 'rally';
+    const isBaja = this.config.trackId === 'baja';
+    const isHorizon = TRACKS[this.config.trackId].environment === 'horizon';
+    const frBiome = isHorizon ? freeRoamBiomeAt(car.pos.x, car.pos.z) : 'highlands';
+    const sandHex = isBaja || frBiome === 'desert'
+      ? 0xe2b973
+      : frBiome === 'canyon'
+        ? 0xb85b34
+        : frBiome === 'volcano'
+          ? 0x44403c
+          : isRally
+            ? 0xcba66e
+            : frBiome === 'jungle'
+              ? 0x4d3b27
+              : 0xa38760;
 
     if (this.inGame && !this.paused && !car.airborne) {
       _forward.set(-Math.sin(car.heading), 0, -Math.cos(car.heading));
       _right.set(Math.cos(car.heading), 0, -Math.sin(car.heading));
 
-      // Landing sand burst when touching down from a rally jump
+      // Landing sand burst when touching down from a rally/baja jump
       if (car.landingImpact > 0.22 && (isRally || !car.onAsphalt)) {
         for (const zOff of [-1.3, 1.3]) {
           for (const side of [-0.88, 0.88]) {
@@ -704,7 +808,7 @@ export class SceneManager {
               1.55,
               3.4,
               0.55,
-              0xc9a36a
+              sandHex
             );
           }
         }
@@ -720,7 +824,6 @@ export class SceneManager {
             const sprayVx = -_forward.x * kickBack;
             const sprayVz = -_forward.z * kickBack;
             const sprayVy = 0.9 + speedRatio * 1.45;
-            const sandHex = isRally ? 0xcba66e : 0xa38760;
 
             for (const side of [-0.88, 0.88]) {
               _tempPos
@@ -787,26 +890,6 @@ export class SceneManager {
           }
         }
       }
-
-      // Damaged / wrecked engine radiator smoke rising from hood
-      if (car.health < 45) {
-        const smokeChance = car.wrecked ? 0.85 : ((45 - car.health) / 45) * 0.45;
-        if (Math.random() < smokeChance) {
-          _tempPos.copy(car.pos).addScaledVector(_forward, 1.55);
-          this.spawnDust(
-            _tempPos.x,
-            car.pos.y + 0.88,
-            _tempPos.z,
-            (Math.random() - 0.5) * 0.9,
-            car.wrecked ? 2.4 : 1.7,
-            (Math.random() - 0.5) * 0.9,
-            car.wrecked ? 1.35 : 0.85,
-            -1.2,
-            car.wrecked ? 0.95 : 0.72,
-            car.wrecked ? 0x1c1e22 : 0x4b5563
-          );
-        }
-      }
     }
 
     let dirty = false;
@@ -847,7 +930,10 @@ export class SceneManager {
     const stiff = this.config.setup.suspensionStiffness;
     const dynPitch = THREE.MathUtils.clamp(-car.gLong * (0.042 / stiff), -0.075, 0.075);
     const targetPitch = car.pitchOffset + dynPitch;
-    const targetRoll = THREE.MathUtils.clamp(car.gLat * (0.055 / stiff), -0.09, 0.09) + car.rollJitter;
+    const targetRoll =
+      car.bankRoll +
+      THREE.MathUtils.clamp(car.gLat * (0.055 / stiff), -0.09, 0.09) +
+      car.rollJitter;
     const damp = dt > 0 ? Math.min(1, dt * 13) : 1;
     const nextPitch =
       this.playerModel.bodyTilt.rotation.x +
@@ -863,7 +949,7 @@ export class SceneManager {
       car.bounceJitter
     );
     this.playerModel.applyDirtLevel(car.dirtLevel);
-    this.playerModel.applyDamage(car.damage, car.gLat, car.gLong);
+    this.playerModel.updateCabinMotion(car.gLat, car.gLong);
 
     this.playerModel.steeringWheel.rotation.z = car.steerAngle * 3.2;
     this.playerModel.wheelPivots[0].rotation.y = car.steerAngle;
@@ -871,21 +957,30 @@ export class SceneManager {
 
     _forward.set(-Math.sin(car.heading), 0, -Math.cos(car.heading));
     const vForward = car.vel.dot(_forward);
-    const wheelRotDelta = (vForward * dt) / WHEEL_RADIUS;
+    const playerWheelRad = CARS[this.currentCarId].wheelRadius ?? WHEEL_RADIUS;
+    const wheelRotDelta = (vForward * dt) / playerWheelRad;
     this.playerModel.wheelSpins.forEach((w) => {
       w.rotation.x -= wheelRotDelta;
     });
 
-    const braking = !car.wrecked && (car.brake > 0.1 || car.handbrake > 0.1);
+    const braking = car.brake > 0.1 || car.handbrake > 0.1;
     this.playerModel.brakeLightMat.color.setHex(braking ? 0xff1e1e : 0x550000);
     this.playerModel.brakeLightMat.emissive.setHex(braking ? 0xff1111 : 0x1a0000);
     this.playerModel.brakeLightMat.emissiveIntensity = braking ? 2.4 : 0.3;
 
-    if (!car.wrecked && car.flameTimer > 0) {
+    if (car.flameTimer > 0) {
       car.flameTimer -= dt;
+      const flameBoost = getTunedCarMetrics(
+        CARS[this.currentCarId],
+        this.config.tuning
+      ).exhaustFlameScale;
       this.playerModel.exhaustFlames.forEach((f) => {
         f.visible = true;
-        f.scale.set(1, 0.7 + Math.random() * 0.85, 1);
+        f.scale.set(
+          flameBoost,
+          (0.7 + Math.random() * 0.85) * flameBoost,
+          flameBoost
+        );
       });
     } else {
       this.playerModel.exhaustFlames.forEach((f) => {
@@ -906,7 +1001,8 @@ export class SceneManager {
       this.aiModel.bodyTilt.rotation.z = ai.roll;
       this.aiModel.wheelPivots[0].rotation.y = ai.steerAngle;
       this.aiModel.wheelPivots[1].rotation.y = ai.steerAngle;
-      const aiRotDelta = (ai.speed * dt) / WHEEL_RADIUS;
+      const aiWheelRad = CARS[this.pickAiCarId(this.currentCarId)].wheelRadius ?? WHEEL_RADIUS;
+      const aiRotDelta = (ai.speed * dt) / aiWheelRad;
       this.aiModel.wheelSpins.forEach((w) => {
         w.rotation.x -= aiRotDelta;
       });
@@ -1102,8 +1198,21 @@ export class SceneManager {
     this.skyDome.mesh.position.copy(this.camera.position);
   }
 
-  private emitTelemetry(now: number): void {
-    if (!this.inGame || now - this.lastHudEmit < 32) return;
+  private getNearbyFestival(): { id: string; label: string; biome: string } | null {
+    if (!TRACKS[this.config.trackId].isFreeRoam) return null;
+    const px = this.playerState.pos.x;
+    const pz = this.playerState.pos.z;
+    for (let i = 0; i < HORIZON_FESTIVALS.length; i++) {
+      const f = HORIZON_FESTIVALS[i];
+      if (Math.hypot(px - f.x, pz - f.z) <= 28) {
+        return { id: f.id, label: f.label, biome: f.biome };
+      }
+    }
+    return null;
+  }
+
+  private emitTelemetry(now: number, force = false): void {
+    if (!this.inGame || (!force && now - this.lastHudEmit < 32)) return;
     this.lastHudEmit = now;
 
     const car = this.playerState;
@@ -1131,22 +1240,6 @@ export class SceneManager {
       surface: car.surfaceLabel,
       dirtLevel: car.dirtLevel,
       airborne: car.airborne,
-      health: Math.round(car.health),
-      wrecked: car.wrecked,
-      damage: {
-        overall: Math.round(car.damage.overall),
-        front: Math.round(car.damage.front),
-        rear: Math.round(car.damage.rear),
-        left: Math.round(car.damage.left),
-        right: Math.round(car.damage.right),
-        engine: Math.round(car.damage.engine),
-        wheels: [
-          Math.round(car.damage.wheels[0]),
-          Math.round(car.damage.wheels[1]),
-          Math.round(car.damage.wheels[2]),
-          Math.round(car.damage.wheels[3]),
-        ],
-      },
       isPointToPoint: Boolean(TRACKS[this.config.trackId].isPointToPoint),
       isFreeRoam: Boolean(TRACKS[this.config.trackId].isFreeRoam),
       distanceKm: Number((car.distanceMeters / 1000).toFixed(2)),
@@ -1169,6 +1262,11 @@ export class SceneManager {
           ? { x: this.aiState.pos.x, z: this.aiState.pos.z }
           : null,
       positionInRace: playerProgress >= aiProgress ? 1 : 2,
+      lastJumpMeters: car.lastJumpMeters,
+      bestJumpMeters: car.bestJumpMeters,
+      speedTrapKmh: car.speedTrapKmh,
+      washFlash: car.washedAt > 0 && now - car.washedAt < 3200,
+      nearbyFestival: this.getNearbyFestival(),
     });
   }
 
@@ -1212,6 +1310,14 @@ export class SceneManager {
       this.onPauseToggle();
       return;
     }
+    if (action === 'mapToggle') {
+      this.onMapToggle?.();
+      return;
+    }
+    if (action === 'festival') {
+      this.onFestivalOpen?.();
+      return;
+    }
     if (this.paused) return;
 
     const audioCallbacks = {
@@ -1223,16 +1329,16 @@ export class SceneManager {
       this.cycleCamera();
     } else if (action === 'reset') {
       this.resetCar();
-    } else if (action === 'headlights' && !this.playerState.wrecked) {
+    } else if (action === 'headlights') {
       this.config.headlightsOn = !this.config.headlightsOn;
       this.playerModel.setHeadlightsEnabled(this.config.headlightsOn);
     } else if (action === 'gearboxToggle') {
       this.config.gearboxMode = this.config.gearboxMode === 'auto' ? 'manual' : 'auto';
     } else if (action === 'hudToggle') {
       this.onHudToggle?.();
-    } else if (action === 'shiftUp' && this.config.gearboxMode === 'manual' && !this.playerState.wrecked) {
+    } else if (action === 'shiftUp' && this.config.gearboxMode === 'manual') {
       shiftCarGear(this.playerState, 1, audioCallbacks);
-    } else if (action === 'shiftDown' && this.config.gearboxMode === 'manual' && !this.playerState.wrecked) {
+    } else if (action === 'shiftDown' && this.config.gearboxMode === 'manual') {
       shiftCarGear(this.playerState, -1, audioCallbacks);
     }
   }
@@ -1247,6 +1353,8 @@ export class SceneManager {
       'headlights',
       'gearboxToggle',
       'hudToggle',
+      'mapToggle',
+      'festival',
       'shiftUp',
       'shiftDown',
     ];
@@ -1281,12 +1389,7 @@ export class SceneManager {
       const subDt = dt / subSteps;
       const audioCallbacks = {
         onBov: () => this.audio.playBOV(this.inGame && !this.paused, this.config.soundEnabled),
-        onImpact: (intensity: number, isLanding = false, hitDirX = 0, hitDirZ = 0) => {
-          const wasWrecked = this.playerState.wrecked;
-          applyCarDamage(this.playerState, intensity, isLanding, hitDirX, hitDirZ);
-          if (this.playerState.wrecked && !wasWrecked) {
-            this.playerModel.setHeadlightsEnabled(false);
-          }
+        onImpact: (intensity: number) => {
           this.audio.playImpact(intensity, this.inGame && !this.paused, this.config.soundEnabled);
         },
       };
@@ -1312,8 +1415,8 @@ export class SceneManager {
       }
 
       if (this.traffic) {
-        this.traffic.step(this.playerState, this.track.samples, dt, (intensity, hitDirX, hitDirZ) =>
-          audioCallbacks.onImpact(intensity, false, hitDirX, hitDirZ)
+        this.traffic.step(this.playerState, this.track.samples, dt, (intensity) =>
+          audioCallbacks.onImpact(intensity)
         );
       }
 
@@ -1321,29 +1424,38 @@ export class SceneManager {
         stepAIRival(this.aiState, this.track.samples, isHighway, isPointToPoint, dt);
       }
 
+      this.track.update?.(dt);
       this.syncCarsVisuals(dt);
       this.updateDustParticles(dt);
+      const tuned = getTunedCarMetrics(carSpec, this.config.tuning);
       this.audio.update(
-        !this.playerState.wrecked,
+        true,
         this.config.soundEnabled,
         this.playerState.rpm,
-        this.playerState.wrecked ? 0 : this.playerState.throttle,
-        this.playerState.wrecked ? 0 : this.playerState.turbo,
+        this.playerState.throttle,
+        this.playerState.turbo,
         this.playerState.airborne ? 0 : this.playerState.slip,
         this.playerState.offTrackSpeed,
-        carSpec.engineType
+        tuned.effectiveEngineType,
+        this.config.tuning.exhaustType,
+        this.config.tuning.forcedInduction
       );
       this.emitTelemetry(now);
     } else {
+      this.track?.update?.(dt * 0.65);
+      const idleSpec = CARS[this.config.carId];
+      const idleTuned = getTunedCarMetrics(idleSpec, this.config.tuning);
       this.audio.update(
         false,
         this.config.soundEnabled,
-        CARS[this.config.carId].idleRpm,
+        idleSpec.idleRpm,
         0,
         0,
         0,
         0,
-        CARS[this.config.carId].engineType
+        idleTuned.effectiveEngineType,
+        this.config.tuning.exhaustType,
+        this.config.tuning.forcedInduction
       );
     }
 
@@ -1400,6 +1512,8 @@ export class SceneManager {
       'headlights',
       'gearboxToggle',
       'hudToggle',
+      'mapToggle',
+      'festival',
       'shiftUp',
       'shiftDown',
     ];

@@ -1,13 +1,27 @@
 import * as THREE from 'three';
 import type { TrackSample } from '../types/racing';
 import type { CarPhysicsState } from './physics';
+import { freeRoamHeightAt, getHorizonExtraRoads } from './tracks';
 
 export type TrafficVehicleKind = 'sedan' | 'van' | 'coupe';
 
+interface TrafficSplineNode {
+  pos: THREE.Vector3;
+  tangent: THREE.Vector3;
+  normal: THREE.Vector3;
+}
+
+interface TrafficSpline {
+  nodes: TrafficSplineNode[];
+  closed: boolean;
+}
+
 export interface TrafficCar {
   kind: TrafficVehicleKind;
+  splineIdx: number;
   sampleFloatIdx: number;
   laneOffset: number;
+  targetLaneOffset: number;
   direction: 1 | -1;
   baseSpeed: number;
   speed: number;
@@ -38,6 +52,26 @@ const VAN_COLORS = [0xf8fafc, 0xcbd5e1, 0x475569];
 const _toPlayer = new THREE.Vector3();
 const _tForward = new THREE.Vector3();
 const _tRight = new THREE.Vector3();
+
+function buildStreetSplineNodes(points: THREE.Vector3[]): TrafficSplineNode[] {
+  const nodes: TrafficSplineNode[] = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < points.length; i++) {
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    const tangent = new THREE.Vector3(next.x - prev.x, 0, next.z - prev.z);
+    if (tangent.lengthSq() < 1e-6) {
+      tangent.set(0, 0, -1);
+    } else {
+      tangent.normalize();
+    }
+    const normal = new THREE.Vector3().crossVectors(up, tangent).normalize();
+    const p = points[i];
+    const pos = new THREE.Vector3(p.x, freeRoamHeightAt(p.x, p.z), p.z);
+    nodes.push({ pos, tangent, normal });
+  }
+  return nodes;
+}
 
 export function createHighwayTraffic(
   samples: TrackSample[],
@@ -106,6 +140,8 @@ export function createHighwayTraffic(
   const dummyTorsoGeo = new THREE.CylinderGeometry(0.12, 0.1, 0.28, 10);
   const dummyHeadGeo = new THREE.SphereGeometry(0.1, 10, 8);
   const dummyBandGeo = new THREE.BoxGeometry(0.16, 0.05, 0.16);
+  const vanWindGeo = new THREE.BoxGeometry(1.66, 0.46, 0.08);
+  const mirrorGeo = new THREE.BoxGeometry(0.14, 0.1, 0.18);
 
   geometries.push(
     sedanBodyGeo,
@@ -118,29 +154,43 @@ export function createHighwayTraffic(
     lampGeo,
     dummyTorsoGeo,
     dummyHeadGeo,
-    dummyBandGeo
+    dummyBandGeo,
+    vanWindGeo,
+    mirrorGeo
   );
 
-  const cars: TrafficCar[] = [];
-  const count = samples.length;
   const isHorizon = mode === 'horizon';
-  const TRAFFIC_COUNT = isHorizon ? 16 : 18;
-  const HORIZON_COLORS = [0x14533c, 0xb91c1c, 0xe5e7eb, 0x1e3a8a, 0x475569, 0xd97706];
+  const splines: TrafficSpline[] = [
+    {
+      nodes: samples.map((s) => ({ pos: s.pos, tangent: s.tangent, normal: s.normal })),
+      closed: true,
+    },
+  ];
+  if (isHorizon) {
+    const asphaltStreets = getHorizonExtraRoads().filter((r) => r.kind === 'asphalt');
+    for (const st of asphaltStreets) {
+      splines.push({
+        nodes: buildStreetSplineNodes(st.points),
+        closed: false,
+      });
+    }
+  }
 
-  for (let i = 0; i < TRAFFIC_COUNT; i++) {
-    // Spread evenly around the loop, skipping near player spawn
-    const startIdx = Math.floor(28 + (i / TRAFFIC_COUNT) * (count - 36)) % count;
-    const direction: 1 | -1 = isHorizon ? (i % 2 === 0 ? 1 : -1) : 1;
-    const laneIdx = i % 3;
-    // UK left-hand driving on Horizon: forward cars keep left (-3.5), oncoming cars keep their left (+3.5)
-    const laneOffset = isHorizon
-      ? direction === 1
-        ? -3.5
-        : 3.5
-      : LANE_OFFSETS[laneIdx];
-    const kind: TrafficVehicleKind =
-      laneIdx === 2 && i % 2 === 0 ? 'van' : laneIdx === 0 ? 'coupe' : 'sedan';
+  const cars: TrafficCar[] = [];
+  const HORIZON_COLORS = [
+    0x14533c, 0xb91c1c, 0xe5e7eb, 0x1e3a8a, 0x475569, 0xd97706, 0x0f766e, 0x6d28d9,
+  ];
+  const playerStartPos = samples[0].pos;
+  let colorCounter = 0;
 
+  const spawnTrafficCar = (
+    splineIdx: number,
+    startIdx: number,
+    direction: 1 | -1,
+    laneOffset: number,
+    kind: TrafficVehicleKind,
+    baseSpeed: number
+  ) => {
     const palette = isHorizon
       ? HORIZON_COLORS
       : kind === 'coupe'
@@ -148,7 +198,8 @@ export function createHighwayTraffic(
         : kind === 'van'
           ? VAN_COLORS
           : SEDAN_COLORS;
-    const colorHex = palette[i % palette.length];
+    const colorHex = palette[colorCounter % palette.length];
+    colorCounter++;
 
     const bodyMat = new THREE.MeshPhysicalMaterial({
       color: colorHex,
@@ -179,8 +230,7 @@ export function createHighwayTraffic(
       const box = new THREE.Mesh(vanBoxGeo, cargoBoxMat);
       box.position.set(0, 1.04, 0.8);
       box.castShadow = true;
-      const wind = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.46, 0.08), cabinGlassMat);
-      geometries.push(wind.geometry);
+      const wind = new THREE.Mesh(vanWindGeo, cabinGlassMat);
       wind.position.set(0, 0.92, -2.36);
       mesh.add(cab, box, wind);
       addTrafficDummy(isHorizon ? 0.42 : -0.42, 0.82, -1.78);
@@ -204,7 +254,6 @@ export function createHighwayTraffic(
       mesh.add(body, cabin);
     }
 
-    // 4 wheels
     const zWheel = kind === 'van' ? 1.55 : 1.38;
     const xWheel = 0.86;
     [
@@ -218,7 +267,12 @@ export function createHighwayTraffic(
       mesh.add(w);
     });
 
-    // Headlights & Taillights
+    [-0.94, 0.94].forEach((mx) => {
+      const m = new THREE.Mesh(mirrorGeo, bodyMat);
+      m.position.set(mx, kind === 'van' ? 0.88 : 0.78, kind === 'van' ? -1.85 : -0.62);
+      mesh.add(m);
+    });
+
     const zFront = kind === 'van' ? -2.38 : -2.22;
     const zRear = kind === 'van' ? 2.53 : 2.23;
     const yLamp = kind === 'van' ? 0.54 : 0.56;
@@ -230,7 +284,7 @@ export function createHighwayTraffic(
       mesh.add(hl, tl);
     });
 
-    const s = samples[startIdx];
+    const s = splines[splineIdx].nodes[startIdx];
     const pos = s.pos.clone().addScaledVector(s.normal, laneOffset);
     const heading =
       direction === 1
@@ -240,19 +294,12 @@ export function createHighwayTraffic(
     mesh.rotation.y = heading;
     group.add(mesh);
 
-    // Speed by mode & lane
-    const baseSpeed = isHorizon
-      ? 16.5 + (i % 4) * 2.4
-      : laneIdx === 0
-        ? 31 + (i % 3) * 2.5
-        : laneIdx === 1
-          ? 26 + (i % 3) * 1.8
-          : 21.5 + (i % 2) * 1.8;
-
     cars.push({
       kind,
+      splineIdx,
       sampleFloatIdx: startIdx,
       laneOffset,
+      targetLaneOffset: laneOffset,
       direction,
       baseSpeed,
       speed: baseSpeed,
@@ -261,48 +308,121 @@ export function createHighwayTraffic(
       mesh,
       hitCooldown: 0,
     });
+  };
+
+  // Main track / FH4 grand loop traffic
+  const mainCount = splines[0].nodes.length;
+  const MAIN_TRAFFIC_COUNT = isHorizon ? 64 : 18;
+  for (let i = 0; i < MAIN_TRAFFIC_COUNT; i++) {
+    const startIdx = Math.floor(28 + (i / MAIN_TRAFFIC_COUNT) * (mainCount - 36)) % mainCount;
+    const direction: 1 | -1 = isHorizon ? (i % 2 === 0 ? 1 : -1) : 1;
+    const laneIdx = i % 3;
+    const laneOffset = isHorizon
+      ? direction === 1
+        ? -3.5
+        : 3.5
+      : LANE_OFFSETS[laneIdx];
+    const kind: TrafficVehicleKind =
+      laneIdx === 2 && i % 2 === 0 ? 'van' : laneIdx === 0 ? 'coupe' : 'sedan';
+    const baseSpeed = isHorizon
+      ? 16.5 + (i % 4) * 2.4
+      : laneIdx === 0
+        ? 31 + (i % 3) * 2.5
+        : laneIdx === 1
+          ? 26 + (i % 3) * 1.8
+          : 21.5 + (i % 2) * 1.8;
+    spawnTrafficCar(0, startIdx, direction, laneOffset, kind, baseSpeed);
+  }
+
+  // FH4 interior asphalt streets traffic (including Arequipa & Volcano summit loops)
+  if (isHorizon && splines.length > 1) {
+    const streetCounts = [5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 3, 4];
+    for (let sIdx = 1; sIdx < splines.length; sIdx++) {
+      const nodes = splines[sIdx].nodes;
+      const n = nodes.length;
+      if (n < 12) continue;
+      const perStreet = streetCounts[sIdx - 1] ?? 3;
+      for (let k = 0; k < perStreet; k++) {
+        let startIdx = Math.floor(6 + ((k + 0.5) / perStreet) * (n - 12));
+        startIdx = Math.max(4, Math.min(n - 5, startIdx));
+        // Nudge off player spawn / hub center if too close
+        if (nodes[startIdx].pos.distanceTo(playerStartPos) < 28) {
+          startIdx = Math.min(n - 5, startIdx + 12);
+        }
+        const direction: 1 | -1 = k % 2 === 0 ? 1 : -1;
+        const laneOffset = direction === 1 ? -3.0 : 3.0;
+        const kind: TrafficVehicleKind =
+          k % 3 === 2 ? 'van' : k % 2 === 0 ? 'sedan' : 'coupe';
+        const baseSpeed = 14.5 + ((sIdx + k) % 4) * 2.0;
+        spawnTrafficCar(sIdx, startIdx, direction, laneOffset, kind, baseSpeed);
+      }
+    }
   }
 
   const step = (
     player: CarPhysicsState,
-    trackSamples: TrackSample[],
+    _trackSamples: TrackSample[],
     dt: number,
     onImpact: (intensity: number, hitDirX?: number, hitDirZ?: number) => void
   ) => {
-    const n = trackSamples.length;
-
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       if (c.hitCooldown > 0) c.hitCooldown = Math.max(0, c.hitCooldown - dt);
 
-      // Keep safe following gap behind slower vehicles in the same lane & direction
+      const spline = splines[c.splineIdx];
+      const nodes = spline.nodes;
+      const n = nodes.length;
+
+      // Keep safe following gap behind slower vehicles on same spline, direction & lane
       let desiredSpeed = c.baseSpeed;
       for (let j = 0; j < cars.length; j++) {
         if (i === j) continue;
         const other = cars[j];
-        if (other.direction !== c.direction || Math.abs(other.laneOffset - c.laneOffset) > 1.5) {
+        if (
+          other.splineIdx !== c.splineIdx ||
+          other.direction !== c.direction ||
+          Math.abs(other.targetLaneOffset - c.targetLaneOffset) > 1.5
+        ) {
           continue;
         }
         let idxDiff = (other.sampleFloatIdx - c.sampleFloatIdx) * c.direction;
-        if (idxDiff < 0) idxDiff += n;
+        if (spline.closed && idxDiff < 0) idxDiff += n;
         if (idxDiff > 0 && idxDiff < 6.0) {
-          desiredSpeed = Math.min(desiredSpeed, Math.max(10, other.speed - 2.0));
+          desiredSpeed = Math.min(desiredSpeed, Math.max(9.5, other.speed - 2.0));
         }
       }
 
       c.speed += (desiredSpeed - c.speed) * Math.min(1, dt * 2.2);
 
-      const curIdx = Math.floor(c.sampleFloatIdx) % n;
-      const nextIdx = (curIdx + 1) % n;
-      const segLen = trackSamples[curIdx].pos.distanceTo(trackSamples[nextIdx].pos) || 1;
+      const curIdx = Math.min(n - 2, Math.max(0, Math.floor(c.sampleFloatIdx)));
+      const nextIdx = spline.closed ? (curIdx + 1) % n : Math.min(n - 1, curIdx + 1);
+      const segLen = nodes[curIdx].pos.distanceTo(nodes[nextIdx].pos) || 1;
       const deltaIdx = (c.speed * dt * c.direction) / segLen;
-      c.sampleFloatIdx = (((c.sampleFloatIdx + deltaIdx) % n) + n) % n;
 
-      const idxA = Math.floor(c.sampleFloatIdx) % n;
-      const idxB = (idxA + 1) % n;
-      const alpha = c.sampleFloatIdx - Math.floor(c.sampleFloatIdx);
-      const sA = trackSamples[idxA];
-      const sB = trackSamples[idxB];
+      if (spline.closed) {
+        c.sampleFloatIdx = (((c.sampleFloatIdx + deltaIdx) % n) + n) % n;
+      } else {
+        c.sampleFloatIdx += deltaIdx;
+        if (c.direction === 1 && c.sampleFloatIdx >= n - 2.5) {
+          c.sampleFloatIdx = n - 2.5;
+          c.direction = -1;
+          c.targetLaneOffset = 3.0;
+        } else if (c.direction === -1 && c.sampleFloatIdx <= 1.5) {
+          c.sampleFloatIdx = 1.5;
+          c.direction = 1;
+          c.targetLaneOffset = -3.0;
+        }
+      }
+
+      c.laneOffset += (c.targetLaneOffset - c.laneOffset) * Math.min(1, dt * 4);
+
+      const idxA = spline.closed
+        ? Math.floor(c.sampleFloatIdx) % n
+        : Math.min(n - 2, Math.max(0, Math.floor(c.sampleFloatIdx)));
+      const idxB = spline.closed ? (idxA + 1) % n : idxA + 1;
+      const alpha = THREE.MathUtils.clamp(c.sampleFloatIdx - Math.floor(c.sampleFloatIdx), 0, 1);
+      const sA = nodes[idxA];
+      const sB = nodes[idxB];
 
       c.pos.lerpVectors(sA.pos, sB.pos, alpha).addScaledVector(sA.normal, c.laneOffset);
       const targetHeading =
@@ -333,7 +453,6 @@ export function createHighwayTraffic(
         const overlapX = halfW - Math.abs(localX);
         const overlapZ = halfL - Math.abs(localZ);
 
-        // Push player out along shortest axis
         if (overlapX < overlapZ) {
           const signX = localX >= 0 ? 1 : -1;
           player.pos.addScaledVector(_tRight, signX * (overlapX + 0.08));
@@ -355,7 +474,7 @@ export function createHighwayTraffic(
               c.pos.x - player.pos.x,
               c.pos.z - player.pos.z
             );
-            c.hitCooldown = 0.45;
+            c.hitCooldown = 0.72;
           }
           c.speed = Math.max(10, c.speed * 0.65);
           continue;
@@ -367,7 +486,7 @@ export function createHighwayTraffic(
             c.pos.x - player.pos.x,
             c.pos.z - player.pos.z
           );
-          c.hitCooldown = 0.45;
+          c.hitCooldown = 0.72;
         }
       }
     }

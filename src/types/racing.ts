@@ -2,9 +2,42 @@ import type * as THREE from 'three';
 
 export type GearboxMode = 'auto' | 'manual';
 export type TimeOfDay = 'day' | 'sunset' | 'night';
-export type TrackId = 'fh4' | 'forest' | 'shuto' | 'rally' | 'ebisu' | 'xring' | 'alpine';
-export type CarId = 'quattro' | 'silvia' | 'subaru' | 'passat' | 'abarth' | 'alfa' | 'senna';
+export type TrackId = 'fh4' | 'baja' | 'f1' | 'forest' | 'shuto' | 'rally' | 'ebisu' | 'xring' | 'alpine';
+export type CarId =
+  | 'gt3rs'
+  | 'raptor'
+  | 'monster'
+  | 'r34'
+  | 'dakar'
+  | 'f40'
+  | 'lfa'
+  | 'supra'
+  | 'm3e30'
+  | 'quattro'
+  | 'silvia'
+  | 'subaru'
+  | 'passat'
+  | 'abarth'
+  | 'alfa'
+  | 'senna'
+  | 'f1';
 export type SessionMode = 'solo' | 'ai' | 'freeroam';
+
+export type EngineSoundType =
+  | 'r5'
+  | 'tdi'
+  | 'sr20'
+  | 'ej20'
+  | 'twin2'
+  | 'alfa4'
+  | 'v8tt'
+  | 'v6f1'
+  | 'v8sc'
+  | '2jz'
+  | 's14'
+  | 'rb26'
+  | 'boxer6'
+  | 'v10';
 
 export interface CarSpec {
   id: CarId;
@@ -22,15 +55,220 @@ export interface CarSpec {
   shiftDownRpm: number;
   defaultMaxBoost: number;
   naturallyAspirated?: boolean;
+  wheelRadius?: number;
   baseTorque: number;
   finalDrive: number;
   gearRatios: readonly number[];
   aeroDrag: number;
   tireGrip: number;
-  engineType: 'r5' | 'tdi' | 'sr20' | 'ej20' | 'twin2' | 'alfa4' | 'v8tt';
+  engineType: EngineSoundType;
 }
 
 export const CARS: Record<CarId, CarSpec> = {
+  gt3rs: {
+    id: 'gt3rs',
+    name: '2023 Porsche 911 GT3 RS (992)',
+    subtitle: 'Weissach Aero · 4.0L Boxer-6 NA · DRS Łabędzi Spojler',
+    engineLabel: '4.0L Boxer-6 NA',
+    powerLabel: '525 KM',
+    basePowerHp: 525,
+    drivetrainLabel: 'RWD Track Aero',
+    drivetrain: 'rwd',
+    massKg: 1450,
+    idleRpm: 1000,
+    maxRpm: 9000,
+    shiftUpRpm: 8600,
+    shiftDownRpm: 3400,
+    defaultMaxBoost: 0,
+    naturallyAspirated: true,
+    baseTorque: 470,
+    finalDrive: 3.68,
+    gearRatios: [-3.25, 3.62, 2.44, 1.78, 1.35, 1.06, 0.85],
+    aeroDrag: 0.34,
+    tireGrip: 1.25,
+    engineType: 'boxer6',
+  },
+  raptor: {
+    id: 'raptor',
+    name: 'Ford F-150 Raptor R Baja',
+    subtitle: 'Desert Trophy · 5.2L V8 Supercharged · Zawieszenie Fox Live',
+    engineLabel: '5.2L V8 Predator SC',
+    powerLabel: '720 KM',
+    basePowerHp: 720,
+    drivetrainLabel: 'AWD 4x4 Baja',
+    drivetrain: 'awd',
+    massKg: 2490,
+    idleRpm: 780,
+    maxRpm: 7000,
+    shiftUpRpm: 6550,
+    shiftDownRpm: 2400,
+    defaultMaxBoost: 1.9,
+    wheelRadius: 0.46,
+    baseTorque: 868,
+    finalDrive: 4.1,
+    gearRatios: [-3.35, 3.48, 2.26, 1.62, 1.24, 0.98, 0.78],
+    aeroDrag: 0.5,
+    tireGrip: 1.15,
+    engineType: 'v8sc',
+  },
+  r34: {
+    id: 'r34',
+    name: 'Nissan Skyline GT-R (R34) V-Spec',
+    subtitle: 'Godzilla JDM · 2.6L RB26DETT Twin-Turbo · ATTESA AWD',
+    engineLabel: '2.6L RB26DETT R6',
+    powerLabel: '380 KM',
+    basePowerHp: 380,
+    drivetrainLabel: 'AWD ATTESA E-TS',
+    drivetrain: 'awd',
+    massKg: 1540,
+    idleRpm: 920,
+    maxRpm: 8500,
+    shiftUpRpm: 8000,
+    shiftDownRpm: 3200,
+    defaultMaxBoost: 2.0,
+    baseTorque: 420,
+    finalDrive: 3.55,
+    gearRatios: [-3.3, 3.62, 2.34, 1.68, 1.28, 1.0, 0.81],
+    aeroDrag: 0.34,
+    tireGrip: 1.12,
+    engineType: 'rb26',
+  },
+  dakar: {
+    id: 'dakar',
+    name: 'Porsche 911 (992) Dakar',
+    subtitle: 'Rally-Raid Ikona · 3.0L Boxer-6 TT · Bagażnik & LED Bar',
+    engineLabel: '3.0L Boxer-6 Twin-Turbo',
+    powerLabel: '480 KM',
+    basePowerHp: 480,
+    drivetrainLabel: 'AWD Rally-Raid',
+    drivetrain: 'awd',
+    massKg: 1605,
+    idleRpm: 880,
+    maxRpm: 7800,
+    shiftUpRpm: 7350,
+    shiftDownRpm: 2800,
+    defaultMaxBoost: 2.0,
+    wheelRadius: 0.39,
+    baseTorque: 560,
+    finalDrive: 3.72,
+    gearRatios: [-3.35, 3.58, 2.36, 1.72, 1.3, 1.02, 0.82],
+    aeroDrag: 0.4,
+    tireGrip: 1.13,
+    engineType: 'boxer6',
+  },
+  monster: {
+    id: 'monster',
+    name: 'Horizon Crusher Monster Truck',
+    subtitle: '4x4 Bigfoot · Opony 54" · Skok zawieszenia Off-Road',
+    engineLabel: '7.0L V8 Supercharged',
+    powerLabel: '1150 KM',
+    basePowerHp: 1150,
+    drivetrainLabel: 'AWD 4x4 Teren',
+    drivetrain: 'awd',
+    massKg: 2650,
+    idleRpm: 800,
+    maxRpm: 7000,
+    shiftUpRpm: 6500,
+    shiftDownRpm: 2500,
+    defaultMaxBoost: 1.9,
+    wheelRadius: 0.64,
+    baseTorque: 1240,
+    finalDrive: 4.65,
+    gearRatios: [-3.4, 3.35, 2.24, 1.6, 1.22, 0.96, 0.76],
+    aeroDrag: 0.64,
+    tireGrip: 1.15,
+    engineType: 'v8sc',
+  },
+  f40: {
+    id: 'f40',
+    name: '1987 Ferrari F40',
+    subtitle: 'Pininfarina Ikona · 2.9L V8 Twin-Turbo · Kevlar & Carbon',
+    engineLabel: '2.9L V8 Twin-Turbo',
+    powerLabel: '478 KM',
+    basePowerHp: 478,
+    drivetrainLabel: 'RWD Supercar',
+    drivetrain: 'rwd',
+    massKg: 1100,
+    idleRpm: 980,
+    maxRpm: 8000,
+    shiftUpRpm: 7550,
+    shiftDownRpm: 3150,
+    defaultMaxBoost: 1.9,
+    baseTorque: 425,
+    finalDrive: 3.55,
+    gearRatios: [-3.2, 3.5, 2.38, 1.76, 1.35, 1.08, 0.86],
+    aeroDrag: 0.34,
+    tireGrip: 1.14,
+    engineType: 'v8tt',
+  },
+  lfa: {
+    id: 'lfa',
+    name: '2012 Lexus LFA Nürburgring',
+    subtitle: 'Anioł Formuły 1 · 4.8L 1LR-GUE V10 NA · Karbonowy Monokok',
+    engineLabel: '4.8L V10 NA',
+    powerLabel: '571 KM',
+    basePowerHp: 571,
+    drivetrainLabel: 'RWD Transaxle',
+    drivetrain: 'rwd',
+    massKg: 1480,
+    idleRpm: 1050,
+    maxRpm: 9500,
+    shiftUpRpm: 9050,
+    shiftDownRpm: 3600,
+    defaultMaxBoost: 0,
+    naturallyAspirated: true,
+    baseTorque: 445,
+    finalDrive: 3.58,
+    gearRatios: [-3.25, 3.68, 2.46, 1.78, 1.36, 1.06, 0.84],
+    aeroDrag: 0.33,
+    tireGrip: 1.16,
+    engineType: 'v10',
+  },
+  supra: {
+    id: 'supra',
+    name: 'Toyota Supra MK4 (A80)',
+    subtitle: 'JZA80 Legenda JDM · 3.0L 2JZ-GTE · Big Single/Twin Turbo',
+    engineLabel: '3.0L 2JZ-GTE R6',
+    powerLabel: '520 KM',
+    basePowerHp: 520,
+    drivetrainLabel: 'RWD Szpera Torsen',
+    drivetrain: 'rwd',
+    massKg: 1460,
+    idleRpm: 900,
+    maxRpm: 8200,
+    shiftUpRpm: 7750,
+    shiftDownRpm: 3100,
+    defaultMaxBoost: 2.1,
+    baseTorque: 465,
+    finalDrive: 3.48,
+    gearRatios: [-3.3, 3.65, 2.32, 1.65, 1.26, 1.0, 0.8],
+    aeroDrag: 0.35,
+    tireGrip: 1.07,
+    engineType: '2jz',
+  },
+  m3e30: {
+    id: 'm3e30',
+    name: 'BMW M3 (E30) Sport Evolution',
+    subtitle: 'DTM Homologacja · 2.5L S14 Wolnossący · Szerokie Błotniki',
+    engineLabel: '2.5L S14 R4 NA',
+    powerLabel: '238 KM',
+    basePowerHp: 238,
+    drivetrainLabel: 'RWD DTM Klasyk',
+    drivetrain: 'rwd',
+    massKg: 1200,
+    idleRpm: 960,
+    maxRpm: 7900,
+    shiftUpRpm: 7450,
+    shiftDownRpm: 2950,
+    defaultMaxBoost: 0,
+    naturallyAspirated: true,
+    baseTorque: 270,
+    finalDrive: 4.1,
+    gearRatios: [-3.3, 3.55, 2.32, 1.65, 1.26, 1.0, 0.82],
+    aeroDrag: 0.36,
+    tireGrip: 1.06,
+    engineType: 's14',
+  },
   quattro: {
     id: 'quattro',
     name: 'Audi Sport Quattro S1',
@@ -187,17 +425,45 @@ export const CARS: Record<CarId, CarSpec> = {
     tireGrip: 1.22,
     engineType: 'v8tt',
   },
+  f1: {
+    id: 'f1',
+    name: 'Apex GP-01 Formula 1',
+    subtitle: 'F1 Ground Effect · 1.6L V6 Hybrid · DRS & Docisk Aero',
+    engineLabel: '1.6L V6 Hybrid',
+    powerLabel: '980 KM',
+    basePowerHp: 980,
+    drivetrainLabel: 'RWD F1 Aero',
+    drivetrain: 'rwd',
+    massKg: 798,
+    idleRpm: 3800,
+    maxRpm: 13500,
+    shiftUpRpm: 12550,
+    shiftDownRpm: 7200,
+    defaultMaxBoost: 2.3,
+    baseTorque: 485,
+    finalDrive: 3.15,
+    gearRatios: [-3.1, 3.35, 2.35, 1.75, 1.36, 1.09, 0.89],
+    aeroDrag: 0.31,
+    tireGrip: 1.56,
+    engineType: 'v6f1',
+  },
 };
 
 export type EngineStage = 1 | 2 | 3;
 export type WeightStage = 0 | 1 | 2;
-export type TireCompound = 'street' | 'semislick' | 'drift';
+export type TireCompound = 'street' | 'slick' | 'semislick' | 'rally' | 'drift';
 export type SpoilerSize = 'stock' | 'gt' | 'huge';
-export type StanceLevel = 'stock' | 'sport' | 'low';
+export type StanceLevel = 'stock' | 'sport' | 'low' | 'offroad';
 export type UnderglowColor = 'none' | 'red' | 'blue' | 'gold' | 'white';
+export type EngineSwap = 'stock' | '2jz_swap' | 'v8_swap' | 'v10_swap';
+export type ExhaustType = 'stock' | 'sport' | 'titanium';
+export type ForcedInductionType = 'stock' | 'turbo' | 'twinturbo' | 'supercharger';
 
 export interface CarTuning {
   engineStage: EngineStage;
+  engineSwap: EngineSwap;
+  exhaustType: ExhaustType;
+  forcedInduction: ForcedInductionType;
   weightStage: WeightStage;
   tireCompound: TireCompound;
   paintHex: string;
@@ -207,77 +473,42 @@ export interface CarTuning {
   underglow: UnderglowColor;
 }
 
+const makeDefaultTuning = (
+  tireCompound: TireCompound,
+  spoilerSize: SpoilerSize,
+  stance: StanceLevel
+): CarTuning => ({
+  engineStage: 1,
+  engineSwap: 'stock',
+  exhaustType: 'stock',
+  forcedInduction: 'stock',
+  weightStage: 0,
+  tireCompound,
+  paintHex: 'factory',
+  rimHex: 'factory',
+  spoilerSize,
+  stance,
+  underglow: 'none',
+});
+
 export const DEFAULT_TUNING_BY_CAR: Record<CarId, CarTuning> = {
-  quattro: {
-    engineStage: 1,
-    weightStage: 0,
-    tireCompound: 'semislick',
-    paintHex: 'factory',
-    rimHex: 'factory',
-    spoilerSize: 'gt',
-    stance: 'stock',
-    underglow: 'none',
-  },
-  silvia: {
-    engineStage: 1,
-    weightStage: 0,
-    tireCompound: 'drift',
-    paintHex: 'factory',
-    rimHex: 'factory',
-    spoilerSize: 'huge',
-    stance: 'sport',
-    underglow: 'none',
-  },
-  subaru: {
-    engineStage: 1,
-    weightStage: 0,
-    tireCompound: 'semislick',
-    paintHex: 'factory',
-    rimHex: 'factory',
-    spoilerSize: 'gt',
-    stance: 'stock',
-    underglow: 'none',
-  },
-  passat: {
-    engineStage: 1,
-    weightStage: 0,
-    tireCompound: 'street',
-    paintHex: 'factory',
-    rimHex: 'factory',
-    spoilerSize: 'stock',
-    stance: 'stock',
-    underglow: 'none',
-  },
-  abarth: {
-    engineStage: 1,
-    weightStage: 0,
-    tireCompound: 'street',
-    paintHex: 'factory',
-    rimHex: 'factory',
-    spoilerSize: 'stock',
-    stance: 'stock',
-    underglow: 'none',
-  },
-  alfa: {
-    engineStage: 1,
-    weightStage: 0,
-    tireCompound: 'semislick',
-    paintHex: 'factory',
-    rimHex: 'factory',
-    spoilerSize: 'stock',
-    stance: 'sport',
-    underglow: 'none',
-  },
-  senna: {
-    engineStage: 1,
-    weightStage: 0,
-    tireCompound: 'semislick',
-    paintHex: 'factory',
-    rimHex: 'factory',
-    spoilerSize: 'huge',
-    stance: 'sport',
-    underglow: 'none',
-  },
+  gt3rs: makeDefaultTuning('slick', 'huge', 'sport'),
+  raptor: makeDefaultTuning('rally', 'stock', 'offroad'),
+  monster: makeDefaultTuning('rally', 'stock', 'offroad'),
+  r34: makeDefaultTuning('semislick', 'gt', 'sport'),
+  dakar: makeDefaultTuning('rally', 'gt', 'offroad'),
+  f40: makeDefaultTuning('semislick', 'gt', 'sport'),
+  lfa: makeDefaultTuning('semislick', 'gt', 'sport'),
+  supra: makeDefaultTuning('semislick', 'gt', 'sport'),
+  m3e30: makeDefaultTuning('semislick', 'gt', 'sport'),
+  quattro: makeDefaultTuning('rally', 'gt', 'stock'),
+  silvia: makeDefaultTuning('drift', 'huge', 'sport'),
+  subaru: makeDefaultTuning('rally', 'gt', 'offroad'),
+  passat: makeDefaultTuning('street', 'stock', 'stock'),
+  abarth: makeDefaultTuning('street', 'stock', 'stock'),
+  alfa: makeDefaultTuning('semislick', 'stock', 'sport'),
+  senna: makeDefaultTuning('slick', 'huge', 'sport'),
+  f1: makeDefaultTuning('slick', 'huge', 'low'),
 };
 
 export const PAINT_SWATCHES: { id: string; label: string; hex: string }[] = [
@@ -308,30 +539,115 @@ export interface TunedCarMetrics {
   shiftUpRpm: number;
   baseTorque: number;
   maxBoostLimit: number;
+  naturallyAspirated: boolean;
+  effectiveEngineType: EngineSoundType;
+  effectiveEngineLabel: string;
   tireGrip: number;
   rearGripMultiplier: number;
+  offroadGripMultiplier: number;
+  offroadDragMultiplier: number;
+  suspensionTravelBonus: number;
+  exhaustFlameScale: number;
   aeroDrag: number;
 }
 
 export function getTunedCarMetrics(spec: CarSpec, tuning: CarTuning): TunedCarMetrics {
-  const powerMult = tuning.engineStage === 3 ? 1.32 : tuning.engineStage === 2 ? 1.15 : 1.0;
+  const stageMult = tuning.engineStage === 3 ? 1.32 : tuning.engineStage === 2 ? 1.15 : 1.0;
+
+  // Engine Swap overrides base engine characteristics when non-stock
+  let swapPower = spec.basePowerHp;
+  let swapTorque = spec.baseTorque;
+  let swapMaxRpm = spec.maxRpm;
+  let swapShiftUpRpm = spec.shiftUpRpm;
+  let swapMassDelta = 0;
+  let effectiveEngineType: EngineSoundType = spec.engineType;
+  let effectiveEngineLabel = spec.engineLabel;
+  let swapNA = Boolean(spec.naturallyAspirated);
+
+  if (tuning.engineSwap === '2jz_swap') {
+    swapPower = Math.max(Math.round(spec.basePowerHp * 1.12), 540);
+    swapTorque = Math.max(Math.round(spec.baseTorque * 1.1), 515);
+    swapMaxRpm = Math.max(spec.maxRpm, 8300);
+    swapShiftUpRpm = swapMaxRpm - 450;
+    swapMassDelta = 25;
+    effectiveEngineType = '2jz';
+    effectiveEngineLabel = '3.0L 2JZ-GTE R6 (Swap)';
+    swapNA = false;
+  } else if (tuning.engineSwap === 'v8_swap') {
+    swapPower = Math.max(Math.round(spec.basePowerHp * 1.18), 650);
+    swapTorque = Math.max(Math.round(spec.baseTorque * 1.2), 740);
+    swapMaxRpm = 7400;
+    swapShiftUpRpm = 6950;
+    swapMassDelta = 45;
+    effectiveEngineType = 'v8sc';
+    effectiveEngineLabel = '6.2L V8 Muscle (Swap)';
+    swapNA = Boolean(spec.naturallyAspirated) && tuning.forcedInduction === 'stock';
+  } else if (tuning.engineSwap === 'v10_swap') {
+    swapPower = Math.max(Math.round(spec.basePowerHp * 1.24), 720);
+    swapTorque = Math.max(Math.round(spec.baseTorque * 1.12), 590);
+    swapMaxRpm = 9200;
+    swapShiftUpRpm = 8750;
+    swapMassDelta = 35;
+    effectiveEngineType = 'v10';
+    effectiveEngineLabel = '5.2L V10 Race (Swap)';
+    swapNA = tuning.forcedInduction === 'stock';
+  }
+
+  // Exhaust upgrade
+  const exhaustMult =
+    tuning.exhaustType === 'titanium' ? 1.08 : tuning.exhaustType === 'sport' ? 1.04 : 1.0;
+  const exhaustMassDelta = tuning.exhaustType === 'titanium' ? -12 : tuning.exhaustType === 'sport' ? -4 : 0;
+  const exhaustFlameScale =
+    tuning.exhaustType === 'titanium' ? 1.65 : tuning.exhaustType === 'sport' ? 1.25 : 1.0;
+
+  // Forced Induction / Compressor Swap
+  const fiMult =
+    tuning.forcedInduction === 'twinturbo'
+      ? 1.16
+      : tuning.forcedInduction === 'supercharger'
+        ? 1.14
+        : tuning.forcedInduction === 'turbo'
+          ? 1.12
+          : 1.0;
+  const fiMassDelta =
+    tuning.forcedInduction === 'twinturbo'
+      ? 22
+      : tuning.forcedInduction === 'supercharger'
+        ? 26
+        : tuning.forcedInduction === 'turbo'
+          ? 15
+          : 0;
+
+  const isNA = tuning.forcedInduction === 'stock' ? swapNA : false;
+  const totalPowerMult = stageMult * exhaustMult * fiMult;
+
   const rpmBonus =
     tuning.engineStage === 3
-      ? spec.engineType === 'tdi'
+      ? effectiveEngineType === 'tdi'
         ? 400
         : 600
       : tuning.engineStage === 2
-        ? spec.engineType === 'tdi'
+        ? effectiveEngineType === 'tdi'
           ? 200
           : 300
         : 0;
-  const boostCap = spec.naturallyAspirated
+
+  const baseBoostRef = Math.max(1.8, spec.defaultMaxBoost || 1.9);
+  const fiBoostCap =
+    tuning.forcedInduction === 'twinturbo'
+      ? 2.4
+      : tuning.forcedInduction === 'supercharger'
+        ? 2.1
+        : tuning.forcedInduction === 'turbo'
+          ? 2.3
+          : baseBoostRef;
+  const boostCap = isNA
     ? 0
     : tuning.engineStage === 3
       ? 2.4
       : tuning.engineStage === 2
-        ? Math.min(2.4, Number((spec.defaultMaxBoost + 0.2).toFixed(1)))
-        : Math.max(2.2, spec.defaultMaxBoost);
+        ? Math.min(2.4, Number((fiBoostCap + 0.2).toFixed(1)))
+        : Math.max(2.1, fiBoostCap);
 
   const weightReduction =
     spec.massKg < 850
@@ -347,26 +663,78 @@ export function getTunedCarMetrics(spec: CarSpec, tuning: CarTuning): TunedCarMe
           : 0;
 
   const compoundGripMult =
-    tuning.tireCompound === 'semislick' ? 1.1 : tuning.tireCompound === 'drift' ? 0.96 : 1.0;
+    tuning.tireCompound === 'slick'
+      ? 1.19
+      : tuning.tireCompound === 'semislick'
+        ? 1.1
+        : tuning.tireCompound === 'rally'
+          ? 0.96
+          : tuning.tireCompound === 'drift'
+            ? 0.96
+            : 1.0;
   const rearGripMultiplier =
-    tuning.tireCompound === 'semislick' ? 1.06 : tuning.tireCompound === 'drift' ? 0.84 : 1.0;
+    tuning.tireCompound === 'slick'
+      ? 1.1
+      : tuning.tireCompound === 'semislick'
+        ? 1.06
+        : tuning.tireCompound === 'rally'
+          ? 1.03
+          : tuning.tireCompound === 'drift'
+            ? 0.86
+            : 1.0;
+  const offroadTireMult =
+    tuning.tireCompound === 'rally'
+      ? 1.32
+      : tuning.tireCompound === 'slick'
+        ? 0.7
+        : tuning.tireCompound === 'semislick'
+          ? 0.92
+          : tuning.tireCompound === 'drift'
+            ? 0.88
+            : 1.0;
+  const offroadTireDrag =
+    tuning.tireCompound === 'rally'
+      ? 0.54
+      : tuning.tireCompound === 'slick'
+        ? 1.38
+        : tuning.tireCompound === 'semislick'
+          ? 1.12
+          : 1.0;
 
   const spoilerGripBonus =
     tuning.spoilerSize === 'huge' ? 0.05 : tuning.spoilerSize === 'gt' ? 0.025 : 0;
   const spoilerDragDelta =
     tuning.spoilerSize === 'huge' ? 0.03 : tuning.spoilerSize === 'gt' ? 0.01 : -0.015;
-  const stanceGripBonus = tuning.stance === 'low' ? 0.03 : tuning.stance === 'sport' ? 0.015 : 0;
+  const stanceGripBonus =
+    tuning.stance === 'low'
+      ? 0.03
+      : tuning.stance === 'sport'
+        ? 0.015
+        : tuning.stance === 'offroad'
+          ? -0.02
+          : 0;
+  const stanceDragDelta = tuning.stance === 'offroad' ? 0.025 : 0;
+  const stanceOffroadMult = tuning.stance === 'offroad' ? 1.1 : 1.0;
+  const stanceOffroadDrag = tuning.stance === 'offroad' ? 0.68 : 1.0;
+  const suspensionTravelBonus = tuning.stance === 'offroad' ? 0.055 : 0;
 
   return {
-    powerHp: Math.round(spec.basePowerHp * powerMult),
-    massKg: Math.max(460, spec.massKg - weightReduction),
-    maxRpm: spec.maxRpm + rpmBonus,
-    shiftUpRpm: spec.shiftUpRpm + rpmBonus,
-    baseTorque: Math.round(spec.baseTorque * powerMult),
+    powerHp: Math.round(swapPower * totalPowerMult),
+    massKg: Math.max(460, spec.massKg - weightReduction + swapMassDelta + exhaustMassDelta + fiMassDelta),
+    maxRpm: swapMaxRpm + rpmBonus,
+    shiftUpRpm: swapShiftUpRpm + rpmBonus,
+    baseTorque: Math.round(swapTorque * totalPowerMult),
     maxBoostLimit: boostCap,
+    naturallyAspirated: isNA,
+    effectiveEngineType,
+    effectiveEngineLabel,
     tireGrip: spec.tireGrip * compoundGripMult + spoilerGripBonus + stanceGripBonus,
     rearGripMultiplier,
-    aeroDrag: Math.max(0.24, spec.aeroDrag + spoilerDragDelta),
+    offroadGripMultiplier: offroadTireMult * stanceOffroadMult,
+    offroadDragMultiplier: offroadTireDrag * stanceOffroadDrag,
+    suspensionTravelBonus,
+    exhaustFlameScale,
+    aeroDrag: Math.max(0.24, spec.aeroDrag + spoilerDragDelta + stanceDragDelta),
   };
 }
 
@@ -408,6 +776,7 @@ export interface TrackSample {
   pos: THREE.Vector3;
   tangent: THREE.Vector3;
   normal: THREE.Vector3;
+  bankAngle?: number;
 }
 
 export interface TrackDefinition {
@@ -419,6 +788,7 @@ export interface TrackDefinition {
   environment: 'circuit' | 'highway' | 'drift' | 'rally' | 'horizon';
   isPointToPoint?: boolean;
   isFreeRoam?: boolean;
+  hasBanking?: boolean;
   roadHalfWidth: number;
   barrierDist: number;
   controlPoints: [number, number, number][];
@@ -427,32 +797,92 @@ export interface TrackDefinition {
 export const TRACKS: Record<TrackId, TrackDefinition> = {
   fh4: {
     id: 'fh4',
-    name: 'Forza Horizon 4 · Wielka Brytania',
-    subtitle: 'Tryb Jazda dowolna (Free Roam) · Otwarty świat + Traffic',
-    lengthLabel: 'Otwarty Świat · 5.4 km dróg',
-    surfaceLabel: 'Jazda dowolna · Szkocja + Traffic',
+    name: 'Forza Horizon 4 · ULTRA MEGA Świat',
+    subtitle: 'Edynburg · Londyn · Sandy Shores · Kanion · Dzbenin · Arequipa · Wulkan + Traffic',
+    lengthLabel: 'Otwarty Świat · 86 km dróg',
+    surfaceLabel: 'Ultra Free Roam · 7 Biomów · 6 Festiwali + Traffic',
     environment: 'horizon',
     isFreeRoam: true,
-    roadHalfWidth: 7.4,
-    barrierDist: 1120,
+    roadHalfWidth: 8.0,
+    barrierDist: 5600,
     controlPoints: [
       [0, 0, 0],
-      [0, 0, -180],
-      [-110, 0, -340],
-      [-310, 0, -430],
-      [-510, 0, -350],
-      [-590, 0, -140],
-      [-520, 0, 120],
-      [-360, 0, 340],
-      [-120, 0, 460],
-      [190, 0, 440],
-      [440, 0, 310],
-      [560, 0, 60],
-      [520, 0, -210],
-      [350, 0, -380],
-      [145, 0, -290],
-      [70, 0, -120],
-      [35, 0, 95],
+      [0, 0, -420],
+      [-280, 0, -900],
+      [-860, 0, -1420],
+      [-420, 0, -2380],
+      [620, 0, -2780],
+      [1550, 0, -2350],
+      [1980, 0, -1720],
+      [2560, 0, -960],
+      [3180, 0, -120],
+      [3380, 0, 920],
+      [2860, 0, 1860],
+      [2250, 0, 1380],
+      [1650, 0, 2320],
+      [520, 0, 2860],
+      [-680, 0, 2680],
+      [-1760, 0, 2240],
+      [-2150, 0, 1080],
+      [-3180, 0, 1360],
+      [-3480, 0, 220],
+      [-2880, 0, -980],
+      [-1860, 0, -680],
+      [-1260, 0, 180],
+      [-440, 0, 320],
+      [12, 0, 240],
+    ],
+  },
+  baja: {
+    id: 'baja',
+    name: 'Red Rock Baja · Pustynia & Oaza',
+    subtitle: 'Wydmy · Kanion · Oaza z Palmami · Szybkie Hopki Trophy Truck',
+    lengthLabel: '4.40 km',
+    surfaceLabel: 'Piasek Pustynny · Kanion Baja',
+    environment: 'rally',
+    roadHalfWidth: 7.4,
+    barrierDist: 12.2,
+    controlPoints: [
+      [0, 0, 0],
+      [0, 0.3, -240],
+      [-115, 1.8, -480],
+      [-340, 1.0, -560],
+      [-580, 2.8, -360],
+      [-640, 0.9, -60],
+      [-480, 1.9, 195],
+      [-590, 0.6, 460],
+      [-370, 2.5, 680],
+      [-70, 1.2, 620],
+      [175, 1.7, 410],
+      [115, 0.7, 175],
+    ],
+  },
+  f1: {
+    id: 'f1',
+    name: 'Apex Horizon GP · Tor F1',
+    subtitle: 'Nachylone łuki (Banking 20°) · Strefy DRS · Aleja Pit Lane',
+    lengthLabel: '4.15 km',
+    surfaceLabel: 'Tor Formuły 1 · Nachylone zakręty',
+    environment: 'circuit',
+    hasBanking: true,
+    roadHalfWidth: 9.2,
+    barrierDist: 14.8,
+    controlPoints: [
+      [0, 0, 0],
+      [0, 0, -340],
+      [-45, 0, -560],
+      [-210, 0, -680],
+      [-430, 0, -610],
+      [-520, 0, -410],
+      [-370, 0, -275],
+      [-295, 0, -135],
+      [-470, 0, 35],
+      [-540, 0, 250],
+      [-370, 0, 440],
+      [-95, 0, 455],
+      [145, 0, 315],
+      [120, 0, 145],
+      [18, 0, 95],
     ],
   },
   forest: {
@@ -623,16 +1053,6 @@ export const CAMERA_MODES = [
   'Zderzak (Bumper)',
 ] as const;
 
-export interface CarDamageReport {
-  overall: number;
-  front: number;
-  rear: number;
-  left: number;
-  right: number;
-  engine: number;
-  wheels: [number, number, number, number];
-}
-
 export interface TelemetryData {
   carId: CarId;
   speedKmh: number;
@@ -649,9 +1069,6 @@ export interface TelemetryData {
   driftAngleDeg: number;
   dirtLevel: number;
   airborne: boolean;
-  health: number;
-  wrecked: boolean;
-  damage: CarDamageReport;
   surface: string;
   isPointToPoint: boolean;
   isFreeRoam: boolean;
@@ -670,12 +1087,44 @@ export interface TelemetryData {
   playerHeading: number;
   aiPos: { x: number; z: number } | null;
   positionInRace: number;
+  lastJumpMeters: number;
+  bestJumpMeters: number;
+  speedTrapKmh: number;
+  washFlash: boolean;
+  nearbyFestival: { id: string; label: string; biome: string } | null;
+}
+
+export interface MinimapExtraPath {
+  kind: 'asphalt' | 'gravel';
+  points: { x: number; z: number }[];
+}
+
+export interface MinimapFestivalPin {
+  id: string;
+  label: string;
+  biome: string;
+  short: string;
+  x: number;
+  z: number;
 }
 
 export interface MinimapTrackData {
+  trackId: TrackId;
   points: { x: number; z: number }[];
   secondaryPoints?: { x: number; z: number }[];
+  extraPaths?: MinimapExtraPath[];
   hubPos?: { x: number; z: number };
+  edinburghPos?: { x: number; z: number };
+  londonPos?: { x: number; z: number };
+  sandyShoresPos?: { x: number; z: number };
+  dzbeninPos?: { x: number; z: number };
+  arequipaPos?: { x: number; z: number };
+  volcanoPos?: { x: number; z: number };
+  canyonPos?: { x: number; z: number };
+  festivals?: MinimapFestivalPin[];
+  parkingZones?: { x: number; z: number }[];
+  testZonePos?: { x: number; z: number };
+  ramps?: { x: number; z: number }[];
   startLine: { x1: number; z1: number; x2: number; z2: number };
   finishLine?: { x1: number; z1: number; x2: number; z2: number };
   isPointToPoint?: boolean;

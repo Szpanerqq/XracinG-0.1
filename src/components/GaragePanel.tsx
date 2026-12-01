@@ -7,6 +7,9 @@ import {
   type CarId,
   type CarTuning,
   type EngineStage,
+  type EngineSwap,
+  type ExhaustType,
+  type ForcedInductionType,
   type SpoilerSize,
   type StanceLevel,
   type TireCompound,
@@ -63,7 +66,27 @@ export function GaragePanel({
 
       {/* Car Selector */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {(['quattro', 'subaru', 'silvia', 'passat', 'abarth', 'alfa', 'senna'] as CarId[]).map((cid) => {
+        {(
+          [
+            'gt3rs',
+            'raptor',
+            'lfa',
+            'r34',
+            'dakar',
+            'monster',
+            'f40',
+            'supra',
+            'm3e30',
+            'f1',
+            'senna',
+            'quattro',
+            'subaru',
+            'silvia',
+            'passat',
+            'abarth',
+            'alfa',
+          ] as CarId[]
+        ).map((cid) => {
           const c = CARS[cid];
           const m = getTunedCarMetrics(c, tuningByCar[cid]);
           const active = carId === cid;
@@ -113,7 +136,7 @@ export function GaragePanel({
         <div className="bg-white/[0.04] border border-white/8 rounded-md px-3 py-2">
           <div className="text-[11px] text-gray-400">Doładowanie</div>
           <div className="text-xs font-semibold text-white font-telemetry tabular-nums">
-            {currentCar.naturallyAspirated ? 'Wolnossący' : `${maxBoost.toFixed(1)} BAR`}
+            {metrics.naturallyAspirated ? 'Wolnossący' : `${maxBoost.toFixed(1)} BAR`}
           </div>
         </div>
       </div>
@@ -254,21 +277,22 @@ export function GaragePanel({
           </div>
 
           {/* Stance / Ride Height */}
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-gray-300">Zawieszenie (Stance)</span>
-            <div className="flex items-center gap-1 p-1 bg-[#161b24] border border-white/10 rounded-md">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#161b24] border border-white/10 rounded-md">
               {(
                 [
                   ['stock', 'Seria'],
                   ['sport', 'Sport -30mm'],
                   ['low', 'Gleba Drift'],
+                  ['offroad', 'Terenowe +90mm'],
                 ] as [StanceLevel, string][]
               ).map(([val, label]) => (
                 <button
                   key={val}
                   type="button"
                   onClick={() => onChangeTuning({ stance: val })}
-                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-2 py-1 text-[11px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
                     tuning.stance === val
                       ? 'bg-[#e11d48] text-white'
                       : 'text-gray-400 hover:text-white'
@@ -314,13 +338,13 @@ export function GaragePanel({
           {/* Engine / Turbo Stage */}
           <div className="space-y-1.5">
             <div className="text-gray-300">
-              {currentCar.naturallyAspirated
+              {metrics.naturallyAspirated
                 ? 'Wałki rozrządu, Dolot i Wydech'
-                : 'Mapa ECU i Turbosprężarka'}
+                : 'Mapa ECU i Doładowanie'}
             </div>
             <div className="grid grid-cols-3 gap-2">
               {(
-                currentCar.naturallyAspirated
+                metrics.naturallyAspirated
                   ? ([
                       [1, 'Stage 1', 'Fabryczna moc'],
                       [2, 'Stage 2', '+15% mocy · Sport dolot'],
@@ -329,7 +353,7 @@ export function GaragePanel({
                   : ([
                       [1, 'Stage 1', 'Fabryczna moc'],
                       [2, 'Stage 2', '+15% mocy · +0.2 BAR'],
-                      [3, 'Stage 3 Big Turbo', '+32% mocy · do 2.4 BAR'],
+                      [3, 'Stage 3 Big Boost', '+32% mocy · do 2.4 BAR'],
                     ] as [EngineStage, string, string][])
               ).map(([stage, title, desc]) => (
                 <button
@@ -338,6 +362,92 @@ export function GaragePanel({
                   onClick={() => onChangeTuning({ engineStage: stage })}
                   className={`text-left px-3 py-2 rounded-md border transition-colors cursor-pointer ${
                     tuning.engineStage === stage
+                      ? 'bg-white/10 border-[#e11d48] text-white'
+                      : 'bg-white/[0.03] border-white/10 text-gray-300 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <div className="font-semibold">{title}</div>
+                  <div className="text-[10px] text-gray-400 mt-0.5">{desc}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Engine Swap */}
+          <div className="space-y-1.5">
+            <div className="text-gray-300">Wymiana silnika (Engine Swap)</div>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['stock', 'Seria', 'Oryginalna jednostka'],
+                  ['2jz_swap', '3.0L 2JZ-GTE R6', 'min. 540 KM · 8300 RPM'],
+                  ['v8_swap', '6.2L V8 Muscle', 'min. 650 KM · 740 Nm'],
+                  ['v10_swap', '5.2L V10 Race', 'min. 720 KM · 9200 RPM'],
+                ] as [EngineSwap, string, string][]
+              ).map(([swap, title, desc]) => (
+                <button
+                  key={swap}
+                  type="button"
+                  onClick={() => onChangeTuning({ engineSwap: swap })}
+                  className={`text-left px-3 py-2 rounded-md border transition-colors cursor-pointer ${
+                    tuning.engineSwap === swap
+                      ? 'bg-white/10 border-[#e11d48] text-white'
+                      : 'bg-white/[0.03] border-white/10 text-gray-300 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <div className="font-semibold">{title}</div>
+                  <div className="text-[10px] text-gray-400 mt-0.5">{desc}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Exhaust Upgrade */}
+          <div className="space-y-1.5">
+            <div className="text-gray-300">Układ wydechowy</div>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  ['stock', 'Seria', 'Fabryczny tłumik'],
+                  ['sport', 'Sportowy Cat-Back', '+4% mocy · Marchewy'],
+                  ['titanium', 'Tytan Przelot', '+8% mocy · Głośny & Ognie'],
+                ] as [ExhaustType, string, string][]
+              ).map(([ex, title, desc]) => (
+                <button
+                  key={ex}
+                  type="button"
+                  onClick={() => onChangeTuning({ exhaustType: ex })}
+                  className={`text-left px-3 py-2 rounded-md border transition-colors cursor-pointer ${
+                    tuning.exhaustType === ex
+                      ? 'bg-white/10 border-[#e11d48] text-white'
+                      : 'bg-white/[0.03] border-white/10 text-gray-300 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <div className="font-semibold">{title}</div>
+                  <div className="text-[10px] text-gray-400 mt-0.5">{desc}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Forced Induction / Compressor */}
+          <div className="space-y-1.5">
+            <div className="text-gray-300">Sprężarka / Doładowanie</div>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['stock', 'Fabryczne', 'Seryjny układ dolotowy'],
+                  ['turbo', 'Single Turbo', '+12% mocy · Duży boost'],
+                  ['twinturbo', 'Twin-Turbo', '+16% mocy · Szybki spool'],
+                  ['supercharger', 'Kompresor', '+14% mocy · Jęk od dołu'],
+                ] as [ForcedInductionType, string, string][]
+              ).map(([fi, title, desc]) => (
+                <button
+                  key={fi}
+                  type="button"
+                  onClick={() => onChangeTuning({ forcedInduction: fi })}
+                  className={`text-left px-3 py-2 rounded-md border transition-colors cursor-pointer ${
+                    tuning.forcedInduction === fi
                       ? 'bg-white/10 border-[#e11d48] text-white'
                       : 'bg-white/[0.03] border-white/10 text-gray-300 hover:bg-white/[0.06]'
                   }`}
@@ -380,12 +490,14 @@ export function GaragePanel({
           {/* Tire Compound */}
           <div className="space-y-1.5">
             <div className="text-gray-300">Opony i mieszanka</div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {(
                 [
-                  ['street', 'Uliczne', 'Balans na drogę'],
-                  ['semislick', 'Semi-Slick', 'Maks. przyczepność'],
-                  ['drift', 'Drift Spec', 'Łatwy poślizg tyłu'],
+                  ['street', 'Uliczne', 'Balans asfalt / szuter'],
+                  ['slick', 'Slick Torowy', 'Maks. grip na asfalcie'],
+                  ['semislick', 'Semi-Slick', 'Sportowa przyczepność'],
+                  ['rally', 'Rally / Teren', '+32% grip na szutrze'],
+                  ['drift', 'Drift Spec', 'Kontrolowany poślizg'],
                 ] as [TireCompound, string, string][]
               ).map(([compound, title, desc]) => (
                 <button
@@ -409,8 +521,8 @@ export function GaragePanel({
 
       {/* Done / Back to Session */}
       <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-3">
-        <span className="text-[11px] text-gray-400">
-          {currentCar.name} · {currentCar.engineLabel}
+        <span className="text-[11px] text-gray-400 truncate">
+          {currentCar.name} · {metrics.effectiveEngineLabel}
         </span>
         <button
           type="button"

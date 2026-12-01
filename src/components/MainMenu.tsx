@@ -139,9 +139,12 @@ export function MainMenu({
       >
         {activeTab === 'session' && (
           <section className="bg-[#0e1219]/92 border border-white/12 rounded-lg p-5 md:p-6 shadow-2xl space-y-4 max-h-[74vh] overflow-y-auto">
-            {/* Selected Car + Garaż Button (replaces old car switcher) */}
+            {/* Selected Car + Garaż Button */}
             <div className="flex items-center justify-between gap-4 pb-3 border-b border-white/10">
               <div className="min-w-0">
+                <div className="text-[11px] uppercase tracking-wider text-gray-400">
+                  Wybrany samochód · {currentCar.drivetrainLabel}
+                </div>
                 <h1 className="font-display text-2xl font-bold text-white tracking-tight truncate">
                   {currentCar.name}
                 </h1>
@@ -155,8 +158,47 @@ export function MainMenu({
                 onClick={() => setActiveTab('garage')}
                 className="px-4 py-2 rounded-md bg-white/10 hover:bg-[#e11d48] border border-white/18 hover:border-[#e11d48] text-white font-display font-bold text-xs tracking-wider uppercase transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                Garaż
+                Garaż (17)
               </button>
+            </div>
+
+            {/* Quick Featured Car Strip */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {(['gt3rs', 'raptor', 'lfa', 'r34', 'dakar', 'monster', 'f40', 'supra'] as CarId[]).map(
+                (cid) => {
+                  const active = config.carId === cid;
+                  const shortName =
+                    cid === 'gt3rs'
+                      ? '911 GT3 RS'
+                      : cid === 'raptor'
+                        ? 'Raptor R'
+                        : cid === 'lfa'
+                          ? 'Lexus LFA'
+                          : cid === 'r34'
+                            ? 'Skyline R34'
+                            : cid === 'dakar'
+                              ? '911 Dakar'
+                              : cid === 'monster'
+                                ? 'Monster'
+                                : cid === 'f40'
+                                  ? 'Ferrari F40'
+                                  : 'Supra MK4';
+                  return (
+                    <button
+                      key={cid}
+                      type="button"
+                      onClick={() => onSelectCar(cid)}
+                      className={`px-2.5 py-1.5 rounded text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-[#e11d48] border-[#e11d48] text-white font-semibold'
+                          : 'bg-white/[0.04] border-white/10 text-gray-300 hover:bg-white/[0.08] hover:text-white'
+                      }`}
+                    >
+                      {shortName}
+                    </button>
+                  );
+                }
+              )}
             </div>
 
             {/* Technical Specs Grid */}
@@ -164,7 +206,7 @@ export function MainMenu({
               <div className="bg-white/[0.04] border border-white/8 rounded-md px-3 py-2">
                 <div className="text-[11px] text-gray-400">Silnik</div>
                 <div className="text-xs font-semibold text-white font-telemetry truncate">
-                  {currentCar.engineLabel}
+                  {currentMetrics.effectiveEngineLabel}
                 </div>
               </div>
               <div className="bg-white/[0.04] border border-white/8 rounded-md px-3 py-2">
@@ -176,7 +218,7 @@ export function MainMenu({
               <div className="bg-white/[0.04] border border-white/8 rounded-md px-3 py-2">
                 <div className="text-[11px] text-gray-400">Doładowanie</div>
                 <div className="text-xs font-semibold text-[#f5c400] font-telemetry tabular-nums">
-                  {currentCar.naturallyAspirated
+                  {currentMetrics.naturallyAspirated || currentMetrics.maxBoostLimit <= 0
                     ? 'Wolnossący'
                     : `${config.setup.maxBoost.toFixed(1)} BAR`}
                 </div>
@@ -197,9 +239,14 @@ export function MainMenu({
                   {currentTrack.lengthLabel}
                 </span>
               </div>
+              {config.trackId === 'fh4' && (
+                <div className="px-3 py-2 rounded-md bg-white/[0.03] border border-fuchsia-500/30 text-[11px] text-gray-300">
+                  7 Biomów: Wulkan · Kanion · Arequipa · Londyn · Edynburg · Sandy Shores · Dzbenin · 6 Festiwali [F]
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {(
-                  ['fh4', 'forest', 'shuto', 'rally', 'ebisu', 'xring', 'alpine'] as TrackId[]
+                  ['fh4', 'baja', 'f1', 'forest', 'shuto', 'rally', 'ebisu', 'xring', 'alpine'] as TrackId[]
                 ).map((tid) => {
                   const t = TRACKS[tid];
                   const active = config.trackId === tid;
@@ -328,19 +375,34 @@ export function MainMenu({
 
               <div className="flex items-center justify-between gap-4">
                 <span className="text-gray-300">
-                  {currentCar.engineType === 'tdi'
+                  {(currentMetrics.effectiveEngineType === 'tdi'
                     ? 'Dźwięk 1.9 TDI Turbo'
-                    : currentCar.engineType === 'sr20'
+                    : currentMetrics.effectiveEngineType === 'sr20'
                       ? 'Dźwięk 2.0 SR20DET'
-                      : currentCar.engineType === 'ej20'
+                      : currentMetrics.effectiveEngineType === 'ej20'
                         ? 'Dźwięk 2.0 Boxer EJ20'
-                        : currentCar.engineType === 'twin2'
+                        : currentMetrics.effectiveEngineType === 'twin2'
                           ? 'Dźwięk 0.7 Twin R2'
-                          : currentCar.engineType === 'alfa4'
+                          : currentMetrics.effectiveEngineType === 'alfa4'
                             ? 'Dźwięk 1.6 Twin-Cam'
-                            : currentCar.engineType === 'v8tt'
-                              ? 'Dźwięk 4.0 V8 Twin-Turbo'
-                              : 'Dźwięk 5-cyl. Turbo'}
+                            : currentMetrics.effectiveEngineType === 'v8tt'
+                              ? 'Dźwięk V8 Twin-Turbo'
+                              : currentMetrics.effectiveEngineType === 'v6f1'
+                                ? 'Dźwięk 1.6 V6 Hybrid F1'
+                                : currentMetrics.effectiveEngineType === 'v8sc'
+                                  ? 'Dźwięk V8 Muscle / SC'
+                                  : currentMetrics.effectiveEngineType === '2jz'
+                                    ? 'Dźwięk 3.0 2JZ-GTE Turbo'
+                                    : currentMetrics.effectiveEngineType === 's14'
+                                      ? 'Dźwięk 2.5 S14 DTM'
+                                      : currentMetrics.effectiveEngineType === 'rb26'
+                                        ? 'Dźwięk 2.6 RB26DETT R6'
+                                        : currentMetrics.effectiveEngineType === 'boxer6'
+                                          ? 'Dźwięk 3.0 Boxer-6 Dakar'
+                                          : currentMetrics.effectiveEngineType === 'v10'
+                                            ? 'Dźwięk 5.2L V10 Race'
+                                            : 'Dźwięk 5-cyl. Turbo') +
+                    (config.tuning.forcedInduction === 'supercharger' ? ' (Kompresor)' : '')}
                 </span>
                 <div className="flex items-center gap-1 p-1 bg-[#161b24] border border-white/10 rounded-md">
                   <button
@@ -406,7 +468,7 @@ export function MainMenu({
             </div>
 
             <div className="space-y-4 pt-2 border-t border-white/10">
-              {currentCar.naturallyAspirated || currentMetrics.maxBoostLimit <= 0 ? (
+              {currentMetrics.naturallyAspirated || currentMetrics.maxBoostLimit <= 0 ? (
                 <div className="flex items-center justify-between px-3 py-2.5 rounded-md bg-white/[0.04] border border-white/10 text-xs">
                   <span className="text-gray-300">Doładowanie silnika</span>
                   <span className="font-telemetry font-semibold text-[#f5c400]">
@@ -530,7 +592,7 @@ export function MainMenu({
           <span>{currentTrack.subtitle}</span>
         </div>
         <div className="hidden sm:block text-gray-400">
-          Kierownica: A / D · Gaz: W · Kamera: C · Wstecz: B · Obrót podglądu: Mysz
+          Kierownica: A / D · Gaz: W · Ręczny Drift: Spacja · Mapa: M · Festiwal: F · Kamera: C
         </div>
       </footer>
     </div>

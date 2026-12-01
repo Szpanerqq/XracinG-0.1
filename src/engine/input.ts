@@ -11,6 +11,8 @@ export type KeyAction =
   | 'headlights'
   | 'reset'
   | 'hudToggle'
+  | 'mapToggle'
+  | 'festival'
   | 'pause';
 
 export type GamepadButtonAction =
@@ -22,6 +24,8 @@ export type GamepadButtonAction =
   | 'headlights'
   | 'reset'
   | 'hudToggle'
+  | 'mapToggle'
+  | 'festival'
   | 'pause';
 
 export type AxisAction = 'steer' | 'throttle' | 'brake' | 'handbrake';
@@ -85,6 +89,8 @@ export function cloneDefaultBindings(): ControlBindings {
       headlights: ['KeyL'],
       reset: ['KeyR'],
       hudToggle: ['KeyH'],
+      mapToggle: ['KeyM'],
+      festival: ['KeyF'],
       pause: ['Escape'],
     },
     axes: {

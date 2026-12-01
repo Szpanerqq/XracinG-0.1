@@ -1,5 +1,4 @@
 import { CAMERA_MODES, type SessionMode, type TelemetryData, type MinimapTrackData } from '../types/racing';
-import { CarDamagePanel } from './CarDamagePanel';
 import { MinimapCanvas } from './MinimapCanvas';
 
 interface DrivingHUDProps {
@@ -9,6 +8,8 @@ interface DrivingHUDProps {
   hudHidden: boolean;
   onToggleHud: () => void;
   onCycleCamera: () => void;
+  onOpenMap: () => void;
+  onOpenFestival: () => void;
   onPause: () => void;
   onReset: () => void;
   onExitToMenu: () => void;
@@ -36,6 +37,8 @@ export function DrivingHUD({
   hudHidden,
   onToggleHud,
   onCycleCamera,
+  onOpenMap,
+  onOpenFestival,
   onPause,
   onReset,
   onExitToMenu,
@@ -186,15 +189,38 @@ export function DrivingHUD({
               className={`font-semibold ${
                 telemetry.airborne
                   ? 'text-sky-400'
-                  : telemetry.surface === 'Horizon Festival'
+                  : telemetry.surface === 'Horizon Festival' ||
+                      telemetry.surface === 'Festiwal Horizon'
                     ? 'text-fuchsia-300'
-                    : telemetry.surface === 'Asfalt' ||
-                        telemetry.surface === 'Autostrada' ||
-                        telemetry.surface === 'Asfalt (Horizon)'
-                      ? 'text-white'
-                      : telemetry.surface === 'Tarki'
-                        ? 'text-[#f5c400]'
-                        : 'text-amber-400'
+                    : telemetry.surface === 'Londyn · Asfalt'
+                      ? 'text-indigo-300'
+                      : telemetry.surface === 'Edynburg (Bruk)'
+                        ? 'text-amber-300'
+                        : telemetry.surface === 'Sandy Shores'
+                          ? 'text-orange-300'
+                          : telemetry.surface === 'Dzbenin · Wioska'
+                            ? 'text-emerald-300'
+                            : telemetry.surface === 'Arequipa · Białe Miasto'
+                              ? 'text-rose-300'
+                              : telemetry.surface === 'Wulkan · Kaldera'
+                                ? 'text-red-400'
+                                : telemetry.surface === 'Kanion · Czerwone Skały'
+                                  ? 'text-orange-400'
+                                  : telemetry.surface === 'Dżungla · Tropiki'
+                                    ? 'text-emerald-400'
+                                    : telemetry.surface === 'Parking'
+                                      ? 'text-blue-300'
+                                      : telemetry.surface === 'Strefa Testów'
+                                        ? 'text-cyan-300'
+                                        : telemetry.surface === 'Rampa Stunt'
+                                          ? 'text-pink-400'
+                                          : telemetry.surface === 'Asfalt' ||
+                                              telemetry.surface === 'Autostrada' ||
+                                              telemetry.surface === 'Asfalt (Horizon)'
+                                            ? 'text-white'
+                                            : telemetry.surface === 'Tarki'
+                                              ? 'text-[#f5c400]'
+                                              : 'text-amber-400'
               }`}
             >
               {telemetry.surface}
@@ -227,68 +253,102 @@ export function DrivingHUD({
               </span>
             )}
           </div>
-          <div className="pt-1 border-t border-white/10 space-y-1">
-            <div className="flex items-center justify-between gap-3">
-              <span>Kondycja auta:</span>
-              <span
-                className={`font-telemetry font-bold ${
-                  telemetry.wrecked
-                    ? 'text-rose-400'
-                    : telemetry.health >= 65
-                      ? 'text-emerald-400'
-                      : telemetry.health >= 30
-                        ? 'text-amber-400'
-                        : 'text-rose-400'
-                }`}
-              >
-                {telemetry.wrecked ? 'ZNISZCZONE' : `${telemetry.health}%`}
-              </span>
+          {(telemetry.bestJumpMeters > 0 || telemetry.speedTrapKmh > 0) && (
+            <div className="pt-1 border-t border-white/10 space-y-0.5">
+              {telemetry.bestJumpMeters > 0 && (
+                <div>
+                  Rekord skoku:{' '}
+                  <span className="font-telemetry font-semibold text-pink-300">
+                    {telemetry.bestJumpMeters} m
+                  </span>
+                  {telemetry.lastJumpMeters > 0 &&
+                    telemetry.lastJumpMeters !== telemetry.bestJumpMeters && (
+                      <span className="text-gray-400"> ({telemetry.lastJumpMeters} m)</span>
+                    )}
+                </div>
+              )}
+              {telemetry.speedTrapKmh > 0 && (
+                <div>
+                  Fotoradar V-Max:{' '}
+                  <span className="font-telemetry font-semibold text-cyan-300">
+                    {telemetry.speedTrapKmh} km/h
+                  </span>
+                </div>
+              )}
             </div>
-            <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
-              <div
-                className={`h-full transition-[width] duration-150 ${
-                  telemetry.health >= 65
-                    ? 'bg-emerald-500'
-                    : telemetry.health >= 30
-                      ? 'bg-amber-400'
-                      : 'bg-rose-500'
-                }`}
-                style={{ width: `${Math.max(0, Math.min(100, telemetry.health))}%` }}
-              />
-            </div>
-          </div>
+          )}
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenMap}
+            className="px-2.5 py-1 rounded bg-[#0c0f15]/88 border border-white/15 text-[11px] text-white font-medium hover:bg-white/12 cursor-pointer whitespace-nowrap"
+          >
+            Mapa [M]
+          </button>
           <button
             type="button"
             onClick={onToggleHud}
-            className="px-2.5 py-1 rounded bg-[#0c0f15]/88 border border-white/12 text-[11px] text-gray-300 hover:text-white cursor-pointer"
+            className="px-2.5 py-1 rounded bg-[#0c0f15]/88 border border-white/12 text-[11px] text-gray-300 hover:text-white cursor-pointer whitespace-nowrap"
           >
             Ukryj HUD (H)
           </button>
           <button
             type="button"
             onClick={onPause}
-            className="px-2.5 py-1 rounded bg-[#0c0f15]/88 border border-white/12 text-[11px] text-gray-300 hover:text-white cursor-pointer"
+            className="px-2.5 py-1 rounded bg-[#0c0f15]/88 border border-white/12 text-[11px] text-gray-300 hover:text-white cursor-pointer whitespace-nowrap"
           >
             Pauza (ESC)
           </button>
         </div>
       </div>
 
-      {/* Top-Right Minimap + Car Damage Diagnostic Diagram */}
-      <div className="absolute top-4 right-4 hidden sm:flex flex-col items-end gap-2">
+      {/* Festival Outpost Entry Prompt */}
+      {telemetry.nearbyFestival && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto px-4">
+          <button
+            type="button"
+            onClick={onOpenFestival}
+            className="px-5 py-2.5 rounded-lg bg-[#0e1219]/95 hover:bg-[#161c28] border border-fuchsia-500/60 shadow-xl flex items-center gap-3 cursor-pointer transition-colors"
+          >
+            <span className="text-left">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
+                {telemetry.nearbyFestival.label}
+              </div>
+              <div className="text-xs font-semibold text-white">
+                Naciśnij [F], aby zmienić auto lub tuningować
+              </div>
+            </span>
+            <span className="px-2.5 py-1 rounded bg-[#e11d48] text-white font-display font-bold text-xs tracking-wider uppercase whitespace-nowrap">
+              Festiwal [F]
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Car Wash Confirmation Toast */}
+      {telemetry.washFlash && (
+        <div className="fixed top-36 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-md bg-cyan-600/90 border border-cyan-300/60 text-xs font-display font-bold tracking-wider text-white uppercase shadow-lg">
+          MYJNIA · Auto wyczyszczone
+        </div>
+      )}
+
+      {/* Top-Right Dynamic Minimap + Quick Map Button */}
+      <div className="absolute top-4 right-4 hidden sm:flex flex-col items-end gap-1.5 pointer-events-auto">
         <MinimapCanvas
           trackData={minimapData}
           playerPos={telemetry.playerPos}
           playerHeading={telemetry.playerHeading}
           aiPos={telemetry.aiPos}
+          onOpenWorldMap={onOpenMap}
         />
-        <CarDamagePanel
-          damage={telemetry.damage}
-          wrecked={telemetry.wrecked}
-          compact
-        />
+        <button
+          type="button"
+          onClick={onOpenMap}
+          className="px-3 py-1 rounded bg-[#0c0f15]/90 border border-white/15 hover:border-white/35 text-[11px] font-medium text-gray-200 hover:text-white cursor-pointer whitespace-nowrap shadow"
+        >
+          Mapa świata [M]
+        </button>
       </div>
 
       {/* Bottom-Left Pedal Telemetry & G-Meter */}
@@ -385,44 +445,8 @@ export function DrivingHUD({
         </div>
       </div>
 
-      {/* Total Wreck Overlay */}
-      {telemetry.wrecked && (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/55 pointer-events-auto">
-          <div className="w-full max-w-md mx-4 rounded-xl bg-[#0e1219]/96 border border-rose-500/50 p-6 shadow-2xl text-center space-y-4">
-            <div className="inline-block px-3 py-1 rounded bg-rose-500/20 border border-rose-500/40 text-xs font-bold tracking-widest text-rose-300 uppercase">
-              Awaria krytyczna
-            </div>
-            <h2 className="font-display text-2xl font-bold text-white tracking-wide">
-              AUTO CAŁKOWICIE ZNISZCZONE
-            </h2>
-            <p className="text-sm text-gray-300">
-              Uderzenie było zbyt silne — silnik zgasł, zawieszenie pękło, a auto nie może dalej jechać.
-            </p>
-            <div className="text-left">
-              <CarDamagePanel damage={telemetry.damage} wrecked={telemetry.wrecked} />
-            </div>
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={onReset}
-                className="flex-1 py-2.5 px-4 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white font-display font-bold text-sm tracking-wider uppercase cursor-pointer"
-              >
-                Napraw i zresetuj (R)
-              </button>
-              <button
-                type="button"
-                onClick={onExitToMenu}
-                className="flex-1 py-2.5 px-4 rounded-md bg-white/8 hover:bg-white/15 border border-white/15 text-gray-200 font-medium text-sm cursor-pointer"
-              >
-                Wróć do menu
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Stage Finish Overlay (Point-to-Point) */}
-      {telemetry.stageFinished && !telemetry.wrecked && (
+      {telemetry.stageFinished && (
         <div className="fixed inset-x-0 top-24 z-20 flex justify-center pointer-events-auto px-4">
           <div className="w-full max-w-md rounded-xl bg-[#0e1219]/95 border border-emerald-500/50 p-5 shadow-2xl text-center space-y-3">
             <div className="inline-block px-3 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-[11px] font-bold tracking-widest text-emerald-300 uppercase">

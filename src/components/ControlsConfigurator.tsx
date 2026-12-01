@@ -55,6 +55,8 @@ const KEY_LABELS: { action: KeyAction; label: string }[] = [
   { action: 'headlights', label: 'Reflektory' },
   { action: 'reset', label: 'Reset auta' },
   { action: 'hudToggle', label: 'Ukryj / Pokaż HUD' },
+  { action: 'mapToggle', label: 'Mapa świata (M)' },
+  { action: 'festival', label: 'Garaż Festiwalu (F)' },
 ];
 
 function formatAxisBinding(binding: AxisBinding | null): string {
