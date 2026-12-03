@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import type { RadioSnapshot } from '../engine/radio';
 import { CAMERA_MODES, type SessionMode, type TelemetryData, type MinimapTrackData } from '../types/racing';
 import { MinimapCanvas } from './MinimapCanvas';
 
@@ -6,6 +8,12 @@ interface DrivingHUDProps {
   minimapData: MinimapTrackData | null;
   sessionMode: SessionMode;
   hudHidden: boolean;
+  mobileControls: boolean;
+  radioState: RadioSnapshot;
+  radioToastSeq: number;
+  onNextRadioStation: () => void;
+  onNextRadioTrack: () => void;
+  onToggleRadioMute: () => void;
   onToggleHud: () => void;
   onCycleCamera: () => void;
   onOpenMap: () => void;
@@ -35,6 +43,12 @@ export function DrivingHUD({
   minimapData,
   sessionMode,
   hudHidden,
+  mobileControls,
+  radioState,
+  radioToastSeq,
+  onNextRadioStation,
+  onNextRadioTrack,
+  onToggleRadioMute,
   onToggleHud,
   onCycleCamera,
   onOpenMap,
@@ -43,6 +57,15 @@ export function DrivingHUD({
   onReset,
   onExitToMenu,
 }: DrivingHUDProps) {
+  const [showRadioToast, setShowRadioToast] = useState(false);
+
+  useEffect(() => {
+    if (radioToastSeq <= 0) return;
+    setShowRadioToast(true);
+    const id = window.setTimeout(() => setShowRadioToast(false), 3200);
+    return () => clearTimeout(id);
+  }, [radioToastSeq]);
+
   if (hudHidden) {
     return (
       <div className="fixed top-4 left-4 z-10 pointer-events-auto">
@@ -64,8 +87,47 @@ export function DrivingHUD({
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none">
+      {/* Compact Top Speedometer & Gear Cluster when Mobile Touch Controls replace bottom cluster */}
+      {mobileControls && (
+        <div className="absolute top-16 sm:top-4 left-1/2 -translate-x-1/2 w-[210px] sm:w-[244px] px-3.5 py-2 rounded-xl bg-[#0c0f15]/90 border border-white/14 shadow-xl">
+          <div className="flex items-center justify-between gap-3 mb-1.5">
+            <div
+              className={`w-10 h-10 rounded-md border-2 flex items-center justify-center font-display text-xl font-bold shrink-0 ${
+                redline
+                  ? 'bg-[#e11d48]/20 border-[#e11d48] text-white'
+                  : 'bg-white/[0.06] border-[#e11d48] text-[#f5c400]'
+              }`}
+            >
+              {telemetry.gear === 0 ? 'R' : telemetry.gear}
+            </div>
+            <div className="text-right min-w-0">
+              <div className="font-telemetry text-3xl font-bold leading-none text-white tabular-nums">
+                {telemetry.speedKmh}
+              </div>
+              <div className="text-[10px] tracking-widest text-gray-400">
+                KM/H · {telemetry.surface}
+              </div>
+            </div>
+          </div>
+          <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
+            <div
+              className="h-full transition-[width] duration-75"
+              style={{
+                width: `${rpmPct}%`,
+                background:
+                  'linear-gradient(90deg, #22c55e 0%, #eab308 68%, #ef4444 90%)',
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Top-Center Timing Bar */}
-      <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-5 px-5 py-2.5 rounded-lg bg-[#0c0f15]/90 border border-white/12 shadow-lg">
+      <div
+        className={`absolute top-4 left-1/2 -translate-x-1/2 items-center gap-5 px-5 py-2.5 rounded-lg bg-[#0c0f15]/90 border border-white/12 shadow-lg ${
+          mobileControls ? 'hidden' : 'flex'
+        }`}
+      >
         {sessionMode === 'ai' && (
           <div className="text-center min-w-[54px] pr-3 border-r border-white/10">
             <div className="text-[10px] text-gray-400">Poz.</div>
@@ -159,8 +221,12 @@ export function DrivingHUD({
       </div>
 
       {/* Top-Left Compact Telemetry Metadata & Actions */}
-      <div className="absolute top-4 left-4 flex flex-col gap-1.5 text-xs pointer-events-auto">
-        <div className="px-3 py-2 rounded-md bg-[#0c0f15]/88 border border-white/12 text-gray-300 space-y-1">
+      <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-1.5 text-xs pointer-events-auto">
+        <div
+          className={`px-3 py-2 rounded-md bg-[#0c0f15]/88 border border-white/12 text-gray-300 space-y-1 ${
+            mobileControls ? 'hidden md:block' : ''
+          }`}
+        >
           <div>
             Kamera [C]:{' '}
             <button
@@ -192,35 +258,48 @@ export function DrivingHUD({
                   : telemetry.surface === 'Horizon Festival' ||
                       telemetry.surface === 'Festiwal Horizon'
                     ? 'text-fuchsia-300'
-                    : telemetry.surface === 'Londyn · Asfalt'
-                      ? 'text-indigo-300'
-                      : telemetry.surface === 'Edynburg (Bruk)'
-                        ? 'text-amber-300'
-                        : telemetry.surface === 'Sandy Shores'
+                    : telemetry.surface === 'Wielkie Jezioro Horizon' ||
+                        telemetry.surface === 'Brzeg Jeziora'
+                      ? 'text-sky-300'
+                      : telemetry.surface === 'Lublin · Stare Miasto'
+                        ? 'text-rose-300'
+                        : telemetry.surface === 'Los Angeles · Bulwar'
                           ? 'text-orange-300'
-                          : telemetry.surface === 'Dzbenin · Wioska'
-                            ? 'text-emerald-300'
-                            : telemetry.surface === 'Arequipa · Białe Miasto'
-                              ? 'text-rose-300'
-                              : telemetry.surface === 'Wulkan · Kaldera'
-                                ? 'text-red-400'
-                                : telemetry.surface === 'Kanion · Czerwone Skały'
-                                  ? 'text-orange-400'
-                                  : telemetry.surface === 'Dżungla · Tropiki'
-                                    ? 'text-emerald-400'
-                                    : telemetry.surface === 'Parking'
-                                      ? 'text-blue-300'
-                                      : telemetry.surface === 'Strefa Testów'
-                                        ? 'text-cyan-300'
-                                        : telemetry.surface === 'Rampa Stunt'
-                                          ? 'text-pink-400'
-                                          : telemetry.surface === 'Asfalt' ||
-                                              telemetry.surface === 'Autostrada' ||
-                                              telemetry.surface === 'Asfalt (Horizon)'
-                                            ? 'text-white'
-                                            : telemetry.surface === 'Tarki'
-                                              ? 'text-[#f5c400]'
-                                              : 'text-amber-400'
+                          : telemetry.surface === 'Londyn · Asfalt'
+                            ? 'text-indigo-300'
+                            : telemetry.surface === 'Edynburg (Bruk)'
+                              ? 'text-amber-300'
+                              : telemetry.surface === 'Sandy Shores'
+                                ? 'text-orange-300'
+                                : telemetry.surface === 'Dzbenin · Wioska'
+                                  ? 'text-emerald-300'
+                                  : telemetry.surface === 'Arequipa · Białe Miasto'
+                                    ? 'text-rose-300'
+                                    : telemetry.surface === 'Miasto w Górach · Asfalt'
+                                      ? 'text-sky-200'
+                                      : telemetry.surface === 'Góry · Alpejskie Szczyty'
+                                        ? 'text-slate-200'
+                                        : telemetry.surface === 'Wulkan · Kaldera'
+                                          ? 'text-red-400'
+                                          : telemetry.surface === 'Kanion · Czerwone Skały'
+                                            ? 'text-orange-400'
+                                            : telemetry.surface === 'Dżungla · Tropiki'
+                                              ? 'text-emerald-400'
+                                          : telemetry.surface === 'Parking'
+                                            ? 'text-blue-300'
+                                            : telemetry.surface === 'Strefa Drag · Klej'
+                                              ? 'text-amber-300'
+                                              : telemetry.surface === 'Strefa Testów'
+                                                ? 'text-cyan-300'
+                                                : telemetry.surface === 'Rampa Stunt'
+                                                  ? 'text-pink-400'
+                                                  : telemetry.surface === 'Asfalt' ||
+                                                      telemetry.surface === 'Autostrada' ||
+                                                      telemetry.surface === 'Asfalt (Horizon)'
+                                                    ? 'text-white'
+                                                    : telemetry.surface === 'Tarki'
+                                                      ? 'text-[#f5c400]'
+                                                      : 'text-amber-400'
               }`}
             >
               {telemetry.surface}
@@ -253,6 +332,14 @@ export function DrivingHUD({
               </span>
             )}
           </div>
+          {telemetry.isFreeRoam && telemetry.totalEggsCount > 0 && (
+            <div>
+              Easter Eggi:{' '}
+              <span className="font-telemetry font-semibold text-[#f5c400]">
+                {telemetry.discoveredEggsCount}/{telemetry.totalEggsCount}
+              </span>
+            </div>
+          )}
           {(telemetry.bestJumpMeters > 0 || telemetry.speedTrapKmh > 0) && (
             <div className="pt-1 border-t border-white/10 space-y-0.5">
               {telemetry.bestJumpMeters > 0 && (
@@ -282,23 +369,25 @@ export function DrivingHUD({
           <button
             type="button"
             onClick={onOpenMap}
-            className="px-2.5 py-1 rounded bg-[#0c0f15]/88 border border-white/15 text-[11px] text-white font-medium hover:bg-white/12 cursor-pointer whitespace-nowrap"
+            className={`px-2.5 py-1.5 sm:py-1 rounded bg-[#0c0f15]/88 border border-white/15 text-[11px] text-white font-medium hover:bg-white/12 cursor-pointer whitespace-nowrap ${
+              mobileControls ? 'hidden sm:inline-block' : ''
+            }`}
           >
             Mapa [M]
           </button>
           <button
             type="button"
             onClick={onToggleHud}
-            className="px-2.5 py-1 rounded bg-[#0c0f15]/88 border border-white/12 text-[11px] text-gray-300 hover:text-white cursor-pointer whitespace-nowrap"
+            className="px-2.5 py-1.5 sm:py-1 rounded bg-[#0c0f15]/88 border border-white/12 text-[11px] text-gray-300 hover:text-white cursor-pointer whitespace-nowrap"
           >
-            Ukryj HUD (H)
+            {mobileControls ? 'HUD' : 'Ukryj HUD (H)'}
           </button>
           <button
             type="button"
             onClick={onPause}
-            className="px-2.5 py-1 rounded bg-[#0c0f15]/88 border border-white/12 text-[11px] text-gray-300 hover:text-white cursor-pointer whitespace-nowrap"
+            className="px-2.5 py-1.5 sm:py-1 rounded bg-[#0c0f15]/88 border border-white/12 text-[11px] text-gray-300 hover:text-white cursor-pointer whitespace-nowrap"
           >
-            Pauza (ESC)
+            {mobileControls ? 'Pauza' : 'Pauza (ESC)'}
           </button>
         </div>
       </div>
@@ -333,7 +422,105 @@ export function DrivingHUD({
         </div>
       )}
 
-      {/* Top-Right Dynamic Minimap + Quick Map Button */}
+      {/* Easter Egg Discovery Toast */}
+      {telemetry.newlyDiscoveredEgg && (
+        <div className="fixed top-36 left-1/2 -translate-x-1/2 z-20 px-5 py-2.5 rounded-lg bg-[#0e1219]/96 border border-[#f5c400]/70 shadow-xl text-center pointer-events-none">
+          <div className="text-[10px] font-bold uppercase tracking-widest text-[#f5c400]">
+            Odkryto Easter Egg ({telemetry.discoveredEggsCount}/{telemetry.totalEggsCount})
+          </div>
+          <div className="text-sm font-display font-bold text-white mt-0.5">
+            {telemetry.newlyDiscoveredEgg}
+          </div>
+        </div>
+      )}
+
+      {/* Live Strefa Drag Timing Panel */}
+      {telemetry.dragStatus !== 'idle' && (
+        <div
+          className={`fixed z-10 rounded-lg bg-[#0c0f15]/92 border border-amber-500/45 px-3.5 py-2.5 shadow-xl space-y-1.5 pointer-events-none ${
+            mobileControls
+              ? 'top-36 left-3 w-[215px]'
+              : 'bottom-32 left-5 w-[265px]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-1">
+            <span className="font-display text-xs font-bold tracking-wider uppercase text-amber-300">
+              Strefa Drag · Pomiar
+            </span>
+            <span
+              className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                telemetry.dragStatus === 'staging'
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                  : telemetry.dragStatus === 'running'
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                    : 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+              }`}
+            >
+              {telemetry.dragStatus === 'staging'
+                ? 'GOTOWY'
+                : telemetry.dragStatus === 'running'
+                  ? 'START!'
+                  : 'META'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] font-telemetry tabular-nums">
+            <div className="text-gray-400">Czas biegu:</div>
+            <div className="text-right font-semibold text-white">
+              {(telemetry.dragRunMs / 1000).toFixed(3)} s
+            </div>
+            <div className="text-gray-400">0–100 km/h:</div>
+            <div className="text-right font-semibold text-cyan-300">
+              {telemetry.dragZeroToHundredMs !== null
+                ? `${(telemetry.dragZeroToHundredMs / 1000).toFixed(2)} s`
+                : '--.-- s'}
+            </div>
+            <div className="text-gray-400">1/4 mili (402 m):</div>
+            <div className="text-right font-semibold text-[#f5c400]">
+              {telemetry.dragQuarterMs !== null
+                ? `${(telemetry.dragQuarterMs / 1000).toFixed(3)} s`
+                : '--.--- s'}
+            </div>
+            <div className="text-gray-400">1/2 mili (804 m):</div>
+            <div className="text-right font-semibold text-gray-200">
+              {telemetry.dragHalfMs !== null
+                ? `${(telemetry.dragHalfMs / 1000).toFixed(3)} s`
+                : '--.--- s'}
+            </div>
+            <div className="text-gray-400">1 mila (1609 m):</div>
+            <div className="text-right font-semibold text-gray-200">
+              {telemetry.dragMileMs !== null
+                ? `${(telemetry.dragMileMs / 1000).toFixed(3)} s`
+                : '--.--- s'}
+            </div>
+            <div className="text-gray-400">V-Max na pasie:</div>
+            <div className="text-right font-bold text-rose-300">
+              {telemetry.dragVmaxKmh} km/h
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Horizon Radio Station Change Toast */}
+      {showRadioToast && !telemetry.nearbyFestival && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-lg bg-[#0c0f15]/95 border border-white/18 shadow-xl flex items-center gap-3 pointer-events-none">
+          <div
+            className="w-1.5 h-7 rounded-full shrink-0"
+            style={{ backgroundColor: radioState.accentColor }}
+          />
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+              {radioState.stationName}
+            </div>
+            <div className="text-xs font-semibold text-white">
+              {radioState.stationId === 'off'
+                ? 'Radio wyłączone'
+                : `${radioState.trackArtist} — ${radioState.trackTitle}`}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Top-Right Dynamic Minimap + Quick Map & Radio Card */}
       <div className="absolute top-4 right-4 hidden sm:flex flex-col items-end gap-1.5 pointer-events-auto">
         <MinimapCanvas
           trackData={minimapData}
@@ -349,10 +536,55 @@ export function DrivingHUD({
         >
           Mapa świata [M]
         </button>
+
+        {/* Compact In-Game Radio Widget */}
+        <div className="w-[244px] rounded-lg bg-[#0c0f15]/92 border border-white/14 px-3 py-2 shadow-lg space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="w-1.5 h-3.5 rounded-full shrink-0"
+                style={{ backgroundColor: radioState.accentColor }}
+              />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-300 truncate">
+                {radioState.stationShortName}
+                {radioState.buffering ? ' · Ładowanie' : ''}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onToggleRadioMute}
+              className="text-[10px] text-gray-400 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {radioState.muted ? 'Wyciszono' : 'Audio ON'}
+            </button>
+          </div>
+          <div className="text-[11px] font-semibold text-white truncate">
+            {radioState.stationId === 'off'
+              ? 'Radio wyłączone'
+              : `${radioState.trackArtist} — ${radioState.trackTitle}`}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onNextRadioStation}
+              className="flex-1 py-1 px-2 rounded bg-white/8 hover:bg-white/16 border border-white/12 text-[10px] font-medium text-gray-200 hover:text-white cursor-pointer whitespace-nowrap"
+            >
+              Stacja [N]
+            </button>
+            <button
+              type="button"
+              onClick={onNextRadioTrack}
+              className="flex-1 py-1 px-2 rounded bg-white/8 hover:bg-white/16 border border-white/12 text-[10px] font-medium text-gray-200 hover:text-white cursor-pointer whitespace-nowrap"
+            >
+              Utwór [K]
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Bottom-Left Pedal Telemetry & G-Meter */}
-      <div className="absolute bottom-5 left-5 flex items-end gap-3.5 px-4 py-3.5 rounded-lg bg-[#0c0f15]/90 border border-white/12 shadow-lg">
+      {/* Bottom-Left Pedal Telemetry & G-Meter (hidden in mobile touch mode) */}
+      {!mobileControls && (
+        <div className="absolute bottom-5 left-5 flex items-end gap-3.5 px-4 py-3.5 rounded-lg bg-[#0c0f15]/90 border border-white/12 shadow-lg">
         <div className="flex gap-1.5 h-[70px] items-end">
           <div
             className="w-3 h-full bg-white/10 rounded-sm relative overflow-hidden"
@@ -397,10 +629,12 @@ export function DrivingHUD({
             }}
           />
         </div>
-      </div>
+        </div>
+      )}
 
-      {/* Bottom-Right Digital Gauge Cluster */}
-      <div className="absolute bottom-5 right-5 w-[310px] px-5 py-4 rounded-xl bg-[#0c0f15]/92 border border-white/12 shadow-xl">
+      {/* Bottom-Right Digital Gauge Cluster (hidden in mobile touch mode) */}
+      {!mobileControls && (
+        <div className="absolute bottom-5 right-5 w-[310px] px-5 py-4 rounded-xl bg-[#0c0f15]/92 border border-white/12 shadow-xl">
         <div className="flex items-baseline justify-between mb-2.5">
           <div
             className={`w-14 h-14 rounded-lg border-2 flex items-center justify-center font-display text-3xl font-bold ${
@@ -412,11 +646,16 @@ export function DrivingHUD({
             {telemetry.gear === 0 ? 'R' : telemetry.gear}
           </div>
           <div className="text-right">
-            <div className="font-telemetry text-5xl font-bold leading-none text-white">
+            <div className="font-telemetry text-5xl font-bold leading-none text-white tabular-nums">
               {telemetry.speedKmh}
             </div>
-            <div className="text-[11px] tracking-widest text-gray-400 mt-1">
-              KM/H
+            <div className="flex items-center justify-end gap-2 mt-1">
+              {telemetry.speedKmh >= 1235 && (
+                <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/50 text-[10px] font-bold tracking-wider text-sky-300 font-telemetry">
+                  MACH {(telemetry.speedKmh / 1235).toFixed(2)}
+                </span>
+              )}
+              <span className="text-[11px] tracking-widest text-gray-400">KM/H</span>
             </div>
           </div>
         </div>
@@ -443,7 +682,8 @@ export function DrivingHUD({
             </span>
           )}
         </div>
-      </div>
+        </div>
+      )}
 
       {/* Stage Finish Overlay (Point-to-Point) */}
       {telemetry.stageFinished && (

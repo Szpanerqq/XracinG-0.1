@@ -89,6 +89,10 @@ export function MinimapCanvas({
             ctx.strokeStyle = '#d99b52';
             ctx.lineWidth = 2.3;
             ctx.setLineDash([3, 3]);
+          } else if (extra.kind === 'crosscountry') {
+            ctx.strokeStyle = '#4ade80';
+            ctx.lineWidth = 2.2;
+            ctx.setLineDash([4, 2]);
           } else {
             ctx.strokeStyle = '#e2e8f0';
             ctx.lineWidth = 3.2;
@@ -126,6 +130,24 @@ export function MinimapCanvas({
       ctx.strokeStyle = '#1e293b';
       ctx.lineWidth = 2.0;
       ctx.stroke();
+
+      // Strefa Drag 3.1 km strip
+      if (trackData.dragZonePos) {
+        const dx = toX(trackData.dragZonePos.x);
+        const yS = toY(trackData.dragZonePos.startZ);
+        const yF = toY(trackData.dragZonePos.finishZ);
+        ctx.save();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 5.4;
+        ctx.beginPath();
+        ctx.moveTo(dx, yS + 4);
+        ctx.lineTo(dx, yF - 6);
+        ctx.stroke();
+        ctx.strokeStyle = '#18181b';
+        ctx.lineWidth = 2.8;
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Ramps
       if (trackData.ramps) {
@@ -176,16 +198,26 @@ export function MinimapCanvas({
         ctx.restore();
       };
 
+      if (trackData.dragZonePos) {
+        drawBadge(trackData.dragZonePos.x, trackData.dragZonePos.startZ, '#f59e0b', 'DR', 7);
+      }
       if (trackData.testZonePos) drawBadge(trackData.testZonePos.x, trackData.testZonePos.z, '#06b6d4', 'T');
       if (trackData.edinburghPos) drawBadge(trackData.edinburghPos.x, trackData.edinburghPos.z, '#d97706', 'E');
       if (trackData.londonPos) drawBadge(trackData.londonPos.x, trackData.londonPos.z, '#6366f1', 'L');
+      if (trackData.lublinPos) drawBadge(trackData.lublinPos.x, trackData.lublinPos.z, '#e11d48', 'LU');
+      if (trackData.losAngelesPos) drawBadge(trackData.losAngelesPos.x, trackData.losAngelesPos.z, '#f97316', 'LA');
+      if (trackData.lakePos) drawBadge(trackData.lakePos.x, trackData.lakePos.z, '#0284c7', 'J');
       if (trackData.sandyShoresPos) drawBadge(trackData.sandyShoresPos.x, trackData.sandyShoresPos.z, '#f59e0b', 'S');
       if (trackData.dzbeninPos) drawBadge(trackData.dzbeninPos.x, trackData.dzbeninPos.z, '#10b981', 'D');
       if (trackData.arequipaPos) drawBadge(trackData.arequipaPos.x, trackData.arequipaPos.z, '#e11d48', 'A');
       if (trackData.volcanoPos) drawBadge(trackData.volcanoPos.x, trackData.volcanoPos.z, '#dc2626', 'W');
       if (trackData.canyonPos) drawBadge(trackData.canyonPos.x, trackData.canyonPos.z, '#c2410c', 'K');
+      if (trackData.mountainsPos) drawBadge(trackData.mountainsPos.x, trackData.mountainsPos.z, '#475569', 'G');
+      if (trackData.mountainCityPos) drawBadge(trackData.mountainCityPos.x, trackData.mountainCityPos.z, '#0ea5e9', 'MG');
+      if (trackData.moscowPos) drawBadge(trackData.moscowPos.x, trackData.moscowPos.z, '#dc2626', 'M');
+      if (trackData.tokyoPos) drawBadge(trackData.tokyoPos.x, trackData.tokyoPos.z, '#ec4899', 'TK');
 
-      // All 6 Horizon Festival Outposts
+      // All 12 Horizon Festival Outposts
       if (trackData.festivals) {
         trackData.festivals.forEach((f) => {
           drawBadge(f.x, f.z, '#db2777', 'H', 7.2);

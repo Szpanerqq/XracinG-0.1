@@ -37,7 +37,7 @@ export class SoundEngine {
 
     this.ctx = new AudioCtx();
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = soundEnabled ? 0.34 : 0;
+    this.masterGain.gain.value = soundEnabled ? 0.14 : 0;
     this.masterGain.connect(this.ctx.destination);
 
     this.engineFilter = this.ctx.createBiquadFilter();
@@ -137,7 +137,7 @@ export class SoundEngine {
     if (!this.initialized || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
 
-    this.masterGain.gain.setTargetAtTime(active && soundEnabled ? 0.34 : 0, now, 0.05);
+    this.masterGain.gain.setTargetAtTime(active && soundEnabled ? 0.14 : 0, now, 0.05);
 
     const isTdi = engineType === 'tdi';
     const isSr20 = engineType === 'sr20';
@@ -152,6 +152,9 @@ export class SoundEngine {
     const isRb26 = engineType === 'rb26';
     const isBoxer6 = engineType === 'boxer6';
     const isV10 = engineType === 'v10';
+    const isV12 = engineType === 'v12';
+    const isRotary = engineType === 'rotary';
+    const isJet = engineType === 'jet';
 
     const firingMult = isTwin2
       ? 1.08
@@ -175,9 +178,15 @@ export class SoundEngine {
                         ? 3.2
                         : isV8tt
                           ? 3.45
-                          : isV10
-                            ? 4.25
-                            : 2.5;
+                          : isRotary
+                            ? 3.72
+                            : isV10
+                              ? 4.25
+                              : isV12
+                                ? 4.42
+                                : isJet
+                                  ? 4.6
+                                  : 2.5;
     const baseFreq = Math.max(20, (rpm / 60) * firingMult);
     this.osc1?.frequency.setTargetAtTime(baseFreq, now, 0.02);
     this.osc2?.frequency.setTargetAtTime(
@@ -188,9 +197,9 @@ export class SoundEngine {
             ? 1.33
             : isEj20 || isV8sc || isBoxer6
               ? 1.25
-              : isV8tt || isAlfa4 || isV6F1 || is2jz || isRb26 || isV10
+              : isV8tt || isAlfa4 || isV6F1 || is2jz || isRb26 || isV10 || isV12 || isJet
                 ? 1.5
-                : isSr20 || isS14
+                : isSr20 || isS14 || isRotary
                   ? 2.0
                   : 1.5),
       now,
@@ -218,36 +227,44 @@ export class SoundEngine {
                       ? 8500
                       : isV8tt
                         ? 8600
-                        : isV10
-                          ? 9200
-                          : isV6F1
-                            ? 13500
-                            : 8400;
+                        : isV12
+                          ? 8700
+                          : isV10 || isRotary
+                            ? 9200
+                            : isV6F1
+                              ? 13500
+                              : isJet
+                                ? 16800
+                                : 8400;
     const baseCutoff = isTdi
       ? 260 + throttle * 320 + (rpm / maxRpm) * 380
       : isTwin2
         ? 290 + throttle * 410 + (rpm / maxRpm) * 430
         : isV8sc
           ? 300 + throttle * 440 + (rpm / maxRpm) * 460
-          : isV10
-            ? 560 + throttle * 780 + (rpm / maxRpm) * 960
-            : isS14
-              ? 460 + throttle * 640 + (rpm / maxRpm) * 720
-              : isAlfa4
-                ? 420 + throttle * 610 + (rpm / maxRpm) * 680
-                : isV6F1
-                  ? 640 + throttle * 860 + (rpm / maxRpm) * 1120
-                  : isV8tt
-                    ? 490 + throttle * 680 + (rpm / maxRpm) * 760
-                    : is2jz || isRb26
-                      ? 450 + throttle * 610 + (rpm / maxRpm) * 700
-                      : isBoxer6
-                        ? 390 + throttle * 540 + (rpm / maxRpm) * 620
-                        : isSr20
-                          ? 440 + throttle * 580 + (rpm / maxRpm) * 620
-                          : isEj20
-                            ? 340 + throttle * 460 + (rpm / maxRpm) * 500
-                            : 380 + throttle * 480 + (rpm / maxRpm) * 520;
+          : isJet
+            ? 820 + throttle * 1180 + (rpm / maxRpm) * 1450
+            : isV12
+              ? 600 + throttle * 820 + (rpm / maxRpm) * 1020
+              : isV10 || isRotary
+                ? 560 + throttle * 780 + (rpm / maxRpm) * 960
+                : isS14
+                  ? 460 + throttle * 640 + (rpm / maxRpm) * 720
+                  : isAlfa4
+                    ? 420 + throttle * 610 + (rpm / maxRpm) * 680
+                    : isV6F1
+                      ? 640 + throttle * 860 + (rpm / maxRpm) * 1120
+                      : isV8tt
+                        ? 490 + throttle * 680 + (rpm / maxRpm) * 760
+                        : is2jz || isRb26
+                          ? 450 + throttle * 610 + (rpm / maxRpm) * 700
+                          : isBoxer6
+                            ? 390 + throttle * 540 + (rpm / maxRpm) * 620
+                            : isSr20
+                              ? 440 + throttle * 580 + (rpm / maxRpm) * 620
+                              : isEj20
+                                ? 340 + throttle * 460 + (rpm / maxRpm) * 500
+                                : 380 + throttle * 480 + (rpm / maxRpm) * 520;
     const exhaustCutoffMult =
       exhaustType === 'titanium' ? 1.42 : exhaustType === 'sport' ? 1.18 : 1.0;
     this.engineFilter?.frequency.setTargetAtTime(baseCutoff * exhaustCutoffMult, now, 0.03);
@@ -261,23 +278,27 @@ export class SoundEngine {
       (forcedInduction === 'stock' && isV8sc);
     const boostBaseFreq = isSupercharger
       ? 2350 + (rpm / maxRpm) * 1200
-      : isV6F1
-        ? 2650
-        : isV8tt
-          ? 2100
-          : is2jz || isRb26
-            ? 1980
-            : isBoxer6
-              ? 1880
-              : isTdi
-                ? 1750
-                : isSr20
-                  ? 1850
-                  : isEj20
-                    ? 1680
-                    : 1620;
+      : isJet
+        ? 3150 + (rpm / maxRpm) * 1650
+        : isV6F1
+          ? 2650
+          : isV12
+            ? 2250
+            : isV8tt || isRotary
+              ? 2100
+              : is2jz || isRb26
+                ? 1980
+                : isBoxer6
+                  ? 1880
+                  : isTdi
+                    ? 1750
+                    : isSr20
+                      ? 1850
+                      : isEj20
+                        ? 1680
+                        : 1620;
     this.turboOsc?.frequency.setTargetAtTime(
-      boostBaseFreq + turboBar * (isSupercharger ? 2450 : 1950),
+      boostBaseFreq + turboBar * (isSupercharger ? 2450 : isJet ? 2800 : 1950),
       now,
       0.05
     );
@@ -291,15 +312,17 @@ export class SoundEngine {
             turboBar *
               (isSupercharger
                 ? 0.068
-                : isV6F1
-                  ? 0.062
-                  : isV8tt || isRb26
-                    ? 0.056
-                    : is2jz
-                      ? 0.054
-                      : isSr20
-                        ? 0.052
-                        : 0.048)
+                : isJet
+                  ? 0.075
+                  : isV6F1 || isV12
+                    ? 0.062
+                    : isV8tt || isRb26 || isRotary
+                      ? 0.056
+                      : is2jz
+                        ? 0.054
+                        : isSr20
+                          ? 0.052
+                          : 0.048)
           ),
       now,
       0.05
@@ -323,7 +346,7 @@ export class SoundEngine {
     osc.frequency.exponentialRampToValueAtTime(1400, now + 0.05);
     osc.frequency.setValueAtTime(2100, now + 0.06);
     osc.frequency.exponentialRampToValueAtTime(720, now + 0.18);
-    g.gain.setValueAtTime(0.085, now);
+    g.gain.setValueAtTime(0.055, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
     osc.connect(g);
     g.connect(this.masterGain);
@@ -342,13 +365,33 @@ export class SoundEngine {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(125, now);
     osc.frequency.exponentialRampToValueAtTime(36, now + 0.16);
-    const amp = Math.min(0.45, Math.max(0.08, intensity * 0.03));
+    const amp = Math.min(0.25, Math.max(0.05, intensity * 0.02));
     g.gain.setValueAtTime(amp, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.connect(g);
     g.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.2);
+  }
+
+  playEasterEggChime(soundEnabled: boolean): void {
+    if (!this.initialized || !this.ctx || !soundEnabled) return;
+    const now = this.ctx.currentTime;
+    const notes = [587.33, 739.99, 880, 1174.66];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      const t0 = now + idx * 0.075;
+      osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.09, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.34);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.36);
+    });
   }
 
   dispose(): void {

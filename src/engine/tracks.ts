@@ -1,11 +1,125 @@
 import * as THREE from 'three';
-import type { MinimapTrackData, TrackDefinition, TrackSample } from '../types/racing';
+import { TRACKS, type MinimapTrackData, type TrackDefinition, type TrackSample } from '../types/racing';
+
+export interface WorldCollider {
+  id: number;
+  kind: 'circle' | 'box';
+  x: number;
+  z: number;
+  r: number;
+  hx: number;
+  hz: number;
+  cos: number;
+  sin: number;
+  minY: number;
+  maxY: number;
+  lastStamp: number;
+}
+
+export class WorldColliderIndex {
+  private readonly cellSize = 90;
+  private readonly cells = new Map<string, WorldCollider[]>();
+  private nextId = 1;
+  private stampCounter = 1;
+
+  private insertCollider(c: WorldCollider, boundR: number): void {
+    const minCx = Math.floor((c.x - boundR) / this.cellSize);
+    const maxCx = Math.floor((c.x + boundR) / this.cellSize);
+    const minCz = Math.floor((c.z - boundR) / this.cellSize);
+    const maxCz = Math.floor((c.z + boundR) / this.cellSize);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const key = `${cx},${cz}`;
+        let list = this.cells.get(key);
+        if (!list) {
+          list = [];
+          this.cells.set(key, list);
+        }
+        list.push(c);
+      }
+    }
+  }
+
+  registerCircle(x: number, z: number, radius: number, minY = -50, maxY = 500): void {
+    if (radius <= 0.05) return;
+    this.insertCollider(
+      {
+        id: this.nextId++,
+        kind: 'circle',
+        x,
+        z,
+        r: radius,
+        hx: radius,
+        hz: radius,
+        cos: 1,
+        sin: 0,
+        minY,
+        maxY,
+        lastStamp: 0,
+      },
+      radius
+    );
+  }
+
+  registerBox(
+    x: number,
+    z: number,
+    halfW: number,
+    halfD: number,
+    rotY = 0,
+    minY = -50,
+    maxY = 500
+  ): void {
+    if (halfW <= 0.05 || halfD <= 0.05) return;
+    const boundR = Math.hypot(halfW, halfD);
+    this.insertCollider(
+      {
+        id: this.nextId++,
+        kind: 'box',
+        x,
+        z,
+        r: boundR,
+        hx: halfW,
+        hz: halfD,
+        cos: Math.cos(rotY),
+        sin: Math.sin(rotY),
+        minY,
+        maxY,
+        lastStamp: 0,
+      },
+      boundR
+    );
+  }
+
+  query(x: number, z: number, radius: number): WorldCollider[] {
+    const stamp = ++this.stampCounter;
+    const out: WorldCollider[] = [];
+    const minCx = Math.floor((x - radius) / this.cellSize);
+    const maxCx = Math.floor((x + radius) / this.cellSize);
+    const minCz = Math.floor((z - radius) / this.cellSize);
+    const maxCz = Math.floor((z + radius) / this.cellSize);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const list = this.cells.get(`${cx},${cz}`);
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const c = list[i];
+          if (c.lastStamp === stamp) continue;
+          c.lastStamp = stamp;
+          out.push(c);
+        }
+      }
+    }
+    return out;
+  }
+}
 
 export interface BuiltTrack {
   group: THREE.Group;
   samples: TrackSample[];
   roadHalfWidth: number;
   barrierDist: number;
+  colliders?: WorldColliderIndex;
   minimapData: MinimapTrackData;
   update?: (dt: number) => void;
   dispose: () => void;
@@ -17,12 +131,47 @@ export const HORIZON_PIT_POS = { x: 548, z: 650 };
 export const HORIZON_SPEED_TRAP = { x: 702, z: 470, halfWidth: 16 };
 export const HORIZON_EDINBURGH_POS = { x: -435, z: -435 };
 export const HORIZON_LONDON_POS = { x: 1550, z: -2150 };
+export const HORIZON_LUBLIN_POS = { x: 3340, z: -560 };
+export const HORIZON_LOS_ANGELES_POS = { x: -3620, z: 2860 };
+export const HORIZON_LAKE_POS = { x: 1580, z: -230, r: 560 };
 export const HORIZON_SANDY_SHORES_POS = { x: -2150, z: 1050 };
 export const HORIZON_AIRSTRIP_POS = { x: -2620, z: 1480 };
 export const HORIZON_DZBENIN_POS = { x: 2250, z: 1350 };
 export const HORIZON_AREQUIPA_POS = { x: 420, z: 2220 };
-export const HORIZON_VOLCANO_POS = { x: -1650, z: -1850 };
+export const HORIZON_VOLCANO_POS = { x: -2350, z: -2450 };
 export const HORIZON_CANYON_POS = { x: -1450, z: 1920 };
+export const HORIZON_MOUNTAIN_CITY_POS = { x: 60, z: -2620 };
+export const HORIZON_MOUNTAINS_POS = { x: 60, z: -2920 };
+export const HORIZON_MOSCOW_POS = { x: 3550, z: -2650 };
+export const HORIZON_TOKYO_POS = { x: -4120, z: -1180 };
+export const HORIZON_DRAG_POS = {
+  x: 2280,
+  startZ: 920,
+  finishZ: -1780,
+  endZ: -2180,
+  halfWidth: 18,
+};
+
+export interface HorizonEasterEggSpec {
+  id: string;
+  label: string;
+  hint: string;
+  x: number;
+  z: number;
+}
+
+export const HORIZON_EASTER_EGGS: HorizonEasterEggSpec[] = [
+  { id: 'ufo_sandy', label: 'Rozbite UFO na Wydmach', hint: 'Dalekie wydmy północno-zachodnie', x: -3580, z: -340 },
+  { id: 'monolith_desert', label: 'Chromowany Monolit', hint: 'Ukryty załom pustyni', x: -3180, z: 1980 },
+  { id: 'tdi_lublin', label: 'Złoty Pomnik 1.9 TDI', hint: 'Wzgórza za Lublinem', x: 3960, z: -890 },
+  { id: 'la_pacific_idol', label: 'Złoty Totem Pacyfiku', hint: 'Klif nad oceanem na zachód od LA', x: -4540, z: 2660 },
+  { id: 'lake_secret_islet', label: 'Złoty Puchar Tajnej Wysepki', hint: 'Samotna wysepka na Wielkim Jeziorze', x: 1810, z: -490 },
+  { id: 'volcano_crystal', label: 'Kryształ Wnętrza Kalderu', hint: 'Dno krateru Wielkiego Wulkanu', x: -2390, z: -2510 },
+  { id: 'mountain_peak_axe', label: 'Złoty Czekan na Szczycie Gór', hint: 'Najwyższy szczyt Gór Horizon', x: 380, z: -2940 },
+  { id: 'canyon_totem', label: 'Skalny Totem Kanionu', hint: 'Półka skalna nad Kanionem', x: -1490, z: 1740 },
+  { id: 'jungle_skull', label: 'Złota Czaszka Dżungli', hint: 'Głęboko w tropikach za Dzbeninem', x: 3480, z: 2060 },
+  { id: 'arctic_capsule', label: 'Zamarznięta Kapsuła Czasu', hint: 'Północna przełęcz graniczna', x: 1260, z: -3980 },
+];
 
 export interface HorizonFestivalSpec {
   id: string;
@@ -40,7 +189,13 @@ export const HORIZON_FESTIVALS: HorizonFestivalSpec[] = [
   { id: 'fest_desert', label: 'Horizon Sandy Shores', biome: 'Pustynia / Kanion', short: 'H3', x: -2140, z: 1125, yaw: 0 },
   { id: 'fest_jungle', label: 'Horizon Dzbenin Tropiki', biome: 'Dżungla', short: 'H4', x: 2250, z: 1470, yaw: Math.PI },
   { id: 'fest_arequipa', label: 'Horizon Arequipa Andy', biome: 'Arequipa', short: 'H5', x: 420, z: 2295, yaw: Math.PI },
-  { id: 'fest_volcano', label: 'Horizon Wulkan Kaldera', biome: 'Wulkan', short: 'H6', x: -1165, z: -1680, yaw: -0.65 },
+  { id: 'fest_volcano', label: 'Horizon Mega Wulkan', biome: 'Wulkan', short: 'H6', x: -1120, z: -1750, yaw: -0.65 },
+  { id: 'fest_drag', label: 'Horizon Strefa Drag', biome: 'Strefa Drag', short: 'H7', x: 2236, z: 920, yaw: Math.PI / 2 },
+  { id: 'fest_lublin', label: 'Horizon Lublin Stare Miasto', biome: 'Lublin', short: 'H8', x: 3340, z: -685, yaw: 0 },
+  { id: 'fest_la', label: 'Horizon Los Angeles Sunset', biome: 'Los Angeles', short: 'H9', x: -3620, z: 2745, yaw: 0 },
+  { id: 'fest_mountains', label: 'Horizon Miasto w Górach', biome: 'Góry / Szczyt', short: 'H10', x: 60, z: -2572, yaw: Math.PI },
+  { id: 'fest_moscow', label: 'Horizon Moskwa Prospekt', biome: 'Moskwa', short: 'H11', x: 3492, z: -2518, yaw: 0 },
+  { id: 'fest_tokyo', label: 'Horizon Tokio Shibuya', biome: 'Tokio', short: 'H12', x: -4042, z: -1042, yaw: 0 },
 ];
 
 export const HORIZON_PARKING_ZONES = [
@@ -49,6 +204,11 @@ export const HORIZON_PARKING_ZONES = [
   { x: 1390, z: -2040, w: 94, d: 68, label: 'Parking Londyn' },
   { x: -2020, z: 1035, w: 72, d: 54, label: 'Parking Sandy Shores' },
   { x: 525, z: 2145, w: 68, d: 50, label: 'Parking Arequipa' },
+  { x: 3195, z: -485, w: 72, d: 52, label: 'Parking Lublin' },
+  { x: -3465, z: 2945, w: 78, d: 56, label: 'Parking Los Angeles' },
+  { x: 118, z: -2668, w: 54, d: 42, label: 'Parking Miasto w Górach' },
+  { x: 3395, z: -2495, w: 76, d: 54, label: 'Parking Moskwa' },
+  { x: -3945, z: -1245, w: 78, d: 56, label: 'Parking Tokio' },
 ];
 export const F1_PIT_POS = { x: -12.6, z: -90 };
 
@@ -56,11 +216,17 @@ export type FreeRoamBiome =
   | 'highlands'
   | 'edinburgh'
   | 'london'
+  | 'lublin'
+  | 'los_angeles'
+  | 'moscow'
+  | 'tokyo'
   | 'desert'
   | 'canyon'
   | 'jungle'
   | 'volcano'
-  | 'arequipa';
+  | 'arequipa'
+  | 'mountains'
+  | 'mountain_city';
 
 function canyonSpineMetrics(x: number, z: number): { dist: number; t: number } {
   const ax = -1920;
@@ -79,10 +245,29 @@ function canyonSpineMetrics(x: number, z: number): { dist: number; t: number } {
 }
 
 export function freeRoamBiomeAt(x: number, z: number): FreeRoamBiome {
-  if (Math.hypot(x - HORIZON_VOLCANO_POS.x, z - HORIZON_VOLCANO_POS.z) < 670) {
+  const mtnCityD = Math.hypot(x - HORIZON_MOUNTAIN_CITY_POS.x, z - HORIZON_MOUNTAIN_CITY_POS.z);
+  if (mtnCityD < 210) {
+    return 'mountain_city';
+  }
+  if (mtnCityD < 940) {
+    return 'mountains';
+  }
+  if (Math.hypot(x - HORIZON_MOSCOW_POS.x, z - HORIZON_MOSCOW_POS.z) < 540) {
+    return 'moscow';
+  }
+  if (Math.hypot(x - HORIZON_TOKYO_POS.x, z - HORIZON_TOKYO_POS.z) < 560) {
+    return 'tokyo';
+  }
+  if (Math.hypot(x - HORIZON_VOLCANO_POS.x, z - HORIZON_VOLCANO_POS.z) < 1450) {
     return 'volcano';
   }
-  if (Math.hypot(x - HORIZON_AREQUIPA_POS.x, z - HORIZON_AREQUIPA_POS.z) < 460) {
+  if (Math.hypot(x - HORIZON_LUBLIN_POS.x, z - HORIZON_LUBLIN_POS.z) < 430) {
+    return 'lublin';
+  }
+  if (Math.hypot(x - HORIZON_LOS_ANGELES_POS.x, z - HORIZON_LOS_ANGELES_POS.z) < 520) {
+    return 'los_angeles';
+  }
+  if (Math.hypot(x - HORIZON_AREQUIPA_POS.x, z - HORIZON_AREQUIPA_POS.z) < 480) {
     return 'arequipa';
   }
   const can = canyonSpineMetrics(x, z);
@@ -96,13 +281,13 @@ export function freeRoamBiomeAt(x: number, z: number): FreeRoamBiome {
     return 'edinburgh';
   }
   if (
-    Math.hypot(x - -2450, z - 1150) < 1720 ||
-    (x < -1250 && z > -420)
+    Math.hypot(x - -2850, z - 1250) < 2350 ||
+    (x < -1250 && z > -550)
   ) {
     return 'desert';
   }
   if (
-    Math.hypot(x - 2420, z - 1420) < 1680 ||
+    Math.hypot(x - 2750, z - 1550) < 2350 ||
     (x > 1320 && z > 340)
   ) {
     return 'jungle';
@@ -133,22 +318,85 @@ export const HORIZON_RAMPS: HorizonRampSpec[] = [
   { x: 2040, z: 1120, yaw: 0.78, halfW: 6.4, upLen: 34, downLen: 15, height: 4.7, label: 'Skok Świątynia Dzbenin' },
   { x: 1740, z: -1950, yaw: -0.45, halfW: 6.4, upLen: 34, downLen: 15, height: 4.4, label: 'Skok London Docks' },
   { x: -1450, z: 1920, yaw: -1.32, halfW: 6.4, upLen: 34, downLen: 15, height: 4.5, label: 'Skok Kanion Czerwonych Skał' },
-  { x: -1240, z: -1780, yaw: 0.9, halfW: 6.2, upLen: 32, downLen: 14, height: 4.2, label: 'Skok Podnóże Wulkanu' },
+  { x: -1240, z: -1860, yaw: 0.9, halfW: 6.2, upLen: 32, downLen: 14, height: 4.4, label: 'Skok Podnóże Wulkanu' },
+  { x: -2060, z: -2255, yaw: 0.78, halfW: 6.6, upLen: 34, downLen: 15, height: 5.4, label: 'Mega Skok Krater Wulkanu' },
   { x: 325, z: 2040, yaw: 0.25, halfW: 6.0, upLen: 30, downLen: 14, height: 3.9, label: 'Skok Andy Arequipa' },
+  { x: 3255, z: -380, yaw: -0.6, halfW: 6.2, upLen: 32, downLen: 14, height: 4.2, label: 'Skok Zamek Lublin' },
+  { x: -3810, z: 2860, yaw: 1.57, halfW: 6.4, upLen: 34, downLen: 15, height: 4.6, label: 'Skok Santa Monica LA' },
+  { x: 205, z: -2695, yaw: -0.78, halfW: 6.4, upLen: 32, downLen: 14, height: 5.2, label: 'Skok Alpejska Grań' },
+  { x: 3655, z: -2495, yaw: -0.7, halfW: 6.4, upLen: 34, downLen: 15, height: 4.6, label: 'Skok Moskwa City' },
+  { x: -4295, z: -1180, yaw: 1.57, halfW: 6.4, upLen: 34, downLen: 15, height: 4.8, label: 'Skok Tokio Wangan' },
 ];
 
+export type ExtraRoadKind = 'asphalt' | 'gravel' | 'crosscountry';
+
 export interface ExtraRoadSplineData {
-  kind: 'asphalt' | 'gravel';
+  kind: ExtraRoadKind;
   halfWidth: number;
   points: THREE.Vector3[];
+  isBridgeFlags: boolean[];
   minX: number;
   maxX: number;
   minZ: number;
   maxZ: number;
 }
 
+function buildVolcanoSpiralPoints(): [number, number, number][] {
+  const pts: [number, number, number][] = [
+    [-920, 0, -1550],
+    [-1120, 0, -1750],
+  ];
+  const vx = HORIZON_VOLCANO_POS.x;
+  const vz = HORIZON_VOLCANO_POS.z;
+  const startAngle = Math.atan2(-1750 - vz, -1120 - vx);
+  const steps = 40;
+  // Smooth continuous 1.7-turn climb from foothills (r=1380) to crater rim (r=348)
+  for (let i = 1; i <= steps; i++) {
+    const u = i / steps;
+    const angle = startAngle + u * Math.PI * 3.4;
+    const radius = 1360 - u * (1360 - 348);
+    pts.push([
+      Math.round(vx + Math.cos(angle) * radius),
+      0,
+      Math.round(vz + Math.sin(angle) * radius),
+    ]);
+  }
+  // Complete full 360-degree Crater Rim scenic loop at r=348
+  const rimStartAngle = startAngle + Math.PI * 3.4;
+  for (let k = 1; k <= 12; k++) {
+    const a = rimStartAngle + (k / 12) * Math.PI * 2;
+    pts.push([
+      Math.round(vx + Math.cos(a) * 348),
+      0,
+      Math.round(vz + Math.sin(a) * 348),
+    ]);
+  }
+  return pts;
+}
+
+function buildVolcanoCalderaDescentPoints(): [number, number, number][] {
+  const pts: [number, number, number][] = [];
+  const vx = HORIZON_VOLCANO_POS.x;
+  const vz = HORIZON_VOLCANO_POS.z;
+  const steps = 22;
+  // Smooth spiral ramp descending gently inside crater from rim (r=348) to caldera floor (r=120)
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const a = 0.25 + u * Math.PI * 1.75;
+    const r = 348 - u * (348 - 120);
+    pts.push([Math.round(vx + Math.cos(a) * r), 0, Math.round(vz + Math.sin(a) * r)]);
+  }
+  // Caldera floor loop around crater floor
+  const endA = 0.25 + Math.PI * 1.75;
+  for (let k = 1; k <= 8; k++) {
+    const a = endA + (k / 8) * Math.PI * 2;
+    pts.push([Math.round(vx + Math.cos(a) * 120), 0, Math.round(vz + Math.sin(a) * 120)]);
+  }
+  return pts;
+}
+
 const EXTRA_ROAD_CONTROL_SPECS: {
-  kind: 'asphalt' | 'gravel';
+  kind: ExtraRoadKind;
   halfWidth: number;
   controlPoints: [number, number, number][];
 }[] = [
@@ -315,78 +563,6 @@ const EXTRA_ROAD_CONTROL_SPECS: {
       [1960, 0, 1360],
     ],
   },
-  // Gravel 1: Cairngorm Mountain Ridge -> Hub -> Proving Ground -> SE Coast Trail
-  {
-    kind: 'gravel',
-    halfWidth: 5.0,
-    controlPoints: [
-      [-1240, 0, -820],
-      [-960, 0, -640],
-      [-670, 0, -460],
-      [-380, 0, -220],
-      [-120, 0, -75],
-      [135, 0, 160],
-      [385, 0, 360],
-      [640, 0, 580],
-      [960, 0, 820],
-    ],
-  },
-  // Gravel 2: High Mountain North Moorland Rally Stage
-  {
-    kind: 'gravel',
-    halfWidth: 5.0,
-    controlPoints: [
-      [-920, 0, -960],
-      [-560, 0, -820],
-      [-180, 0, -780],
-      [260, 0, -720],
-      [680, 0, -840],
-      [980, 0, -540],
-      [780, 0, -260],
-      [360, 0, -420],
-      [-120, 0, -490],
-    ],
-  },
-  // Gravel 3: Desert Canyon & Red Rock Baja Trail around Sandy Shores
-  {
-    kind: 'gravel',
-    halfWidth: 5.5,
-    controlPoints: [
-      [-1640, 0, 1560],
-      [-2160, 0, 1940],
-      [-2920, 0, 1820],
-      [-3320, 0, 960],
-      [-2880, 0, 180],
-      [-2240, 0, 380],
-      [-1780, 0, 620],
-    ],
-  },
-  // Gravel 4: Dzbenin Jungle River & Temple Canopy Rally Stage
-  {
-    kind: 'gravel',
-    halfWidth: 5.4,
-    controlPoints: [
-      [1520, 0, 1860],
-      [2040, 0, 1740],
-      [2720, 0, 1840],
-      [3180, 0, 1180],
-      [2920, 0, 480],
-      [2180, 0, 620],
-      [1820, 0, 1020],
-    ],
-  },
-  // Gravel 5: Coast-to-Coast Southern Desert ↔ Jungle Dunes & Rainforest Trail
-  {
-    kind: 'gravel',
-    halfWidth: 5.5,
-    controlPoints: [
-      [-1740, 0, 2180],
-      [-860, 0, 2380],
-      [180, 0, 2460],
-      [1120, 0, 2180],
-      [1820, 0, 1680],
-    ],
-  },
   // 13. Asphalt: Arequipa White City Boulevard & Andean Connector
   {
     kind: 'asphalt',
@@ -413,28 +589,470 @@ const EXTRA_ROAD_CONTROL_SPECS: {
       [255, 0, 2160],
     ],
   },
-  // 15. Asphalt: Volcano Base Festival -> Spiral Caldera Summit Climb
+  // 15. Asphalt: Mega Volcano Smooth Parametric Grand Spiral Touge + Full Caldera Rim Circuit
   {
     kind: 'asphalt',
-    halfWidth: 6.2,
+    halfWidth: 7.0,
+    controlPoints: buildVolcanoSpiralPoints(),
+  },
+  // 16. Asphalt: Dragway Staging & East Loop (London East -> Drag Return Bypass -> Drag Start -> Proving Ground)
+  {
+    kind: 'asphalt',
+    halfWidth: 6.8,
     controlPoints: [
-      [-860, 0, -1420],
-      [-1165, 0, -1680],
-      [-1340, 0, -2120],
-      [-1780, 0, -2200],
-      [-2030, 0, -1870],
-      [-1880, 0, -1530],
-      [-1495, 0, -1565],
-      [-1455, 0, -1965],
-      [-1775, 0, -2035],
-      [-1860, 0, -1730],
-      [-1645, 0, -1635],
+      [1960, 0, -2060],
+      [2280, 0, -2220],
+      [2520, 0, -1850],
+      [2520, 0, -520],
+      [2520, 0, 960],
+      [2280, 0, 960],
+      [1960, 0, 980],
+      [1350, 0, 880],
+    ],
+  },
+  // 17. Asphalt: Northern Highlands -> London Superhighway Express
+  {
+    kind: 'asphalt',
+    halfWidth: 7.0,
+    controlPoints: [
+      [-620, 0, -3280],
+      [580, 0, -4120],
+      [1680, 0, -3180],
+      [1550, 0, -2780],
+    ],
+  },
+  // 18. Asphalt: Mega Volcano North Perimeter Bypass Highway
+  {
+    kind: 'asphalt',
+    halfWidth: 6.6,
+    controlPoints: [
+      [-3520, 0, -2960],
+      [-2350, 0, -3880],
+      [-980, 0, -3560],
+      [-620, 0, -3280],
+    ],
+  },
+  // 19. Asphalt: Western Desert Outer Expressway (Sandy Shores North -> Rim NW -> Tokio)
+  {
+    kind: 'asphalt',
+    halfWidth: 6.8,
+    controlPoints: [
+      [-3180, 0, 1360],
+      [-3950, 0, 720],
+      [-4350, 0, -420],
+      [-4380, 0, -1480],
+    ],
+  },
+  // 20. Asphalt: Sandy Shores South Coast Highway (Sandy Shores -> Southern Dunes -> Arequipa South)
+  {
+    kind: 'asphalt',
+    halfWidth: 6.6,
+    controlPoints: [
+      [-2150, 0, 1080],
+      [-2450, 0, 2320],
+      [-1960, 0, 3580],
+      [-420, 0, 4050],
+    ],
+  },
+  // 21. Asphalt: Southern Arequipa -> East Jungle Coast Highway
+  {
+    kind: 'asphalt',
+    halfWidth: 6.8,
+    controlPoints: [
+      [520, 0, 2860],
+      [1480, 0, 2940],
+      [2680, 0, 2480],
+      [3720, 0, 2680],
+    ],
+  },
+  // 22. Asphalt: Far East Rainforest Orbital Highway (East of Dragway)
+  {
+    kind: 'asphalt',
+    halfWidth: 6.8,
+    controlPoints: [
+      [2920, 0, -2420],
+      [3840, 0, -1240],
+      [4320, 0, 180],
+      [3860, 0, 1460],
+      [2920, 0, 1880],
+    ],
+  },
+  // 23. Asphalt: Highlands Cross-Country Express (West Desert -> Volcano Base -> North Edinburgh -> London Docks)
+  {
+    kind: 'asphalt',
+    halfWidth: 6.6,
+    controlPoints: [
+      [-1860, 0, -680],
+      [-1120, 0, -1750],
+      [-280, 0, -900],
+      [520, 0, -680],
+      [1320, 0, -820],
+    ],
+  },
+  // 24. Asphalt: Lublin Express & Stare Miasto Boulevard (Drag Bypass -> Lublin -> East Orbital)
+  {
+    kind: 'asphalt',
+    halfWidth: 6.8,
+    controlPoints: [
+      [2520, 0, -520],
+      [2940, 0, -545],
+      [3340, 0, -560],
+      [3720, 0, -575],
+      [4140, 0, -340],
+      [4320, 0, 180],
+    ],
+  },
+  // 25. Asphalt: Lublin Downtown & Castle Loop
+  {
+    kind: 'asphalt',
+    halfWidth: 6.0,
+    controlPoints: [
+      [3210, 0, -685],
+      [3470, 0, -685],
+      [3470, 0, -430],
+      [3210, 0, -430],
+      [3210, 0, -685],
+    ],
+  },
+  // 26. Asphalt: Wielkie Jezioro Horizon Grand Causeway Bridge & Lakeside Dragway Link
+  {
+    kind: 'asphalt',
+    halfWidth: 6.6,
+    controlPoints: [
+      [975, 0, -230],
+      [1040, 0, -230],
+      [1310, 0, -230],
+      [1580, 0, -230],
+      [1850, 0, -230],
+      [2140, 0, -230],
+      [2185, 0, 140],
+      [2185, 0, 560],
+      [2236, 0, 920],
+    ],
+  },
+  // 27. Asphalt: Los Angeles Sunset Boulevard & Coast Connector (West Ring -> LA -> South Dunes)
+  {
+    kind: 'asphalt',
+    halfWidth: 7.0,
+    controlPoints: [
+      [-3180, 0, 2520],
+      [-3420, 0, 2710],
+      [-3620, 0, 2860],
+      [-3860, 0, 2940],
+      [-4060, 0, 3040],
+    ],
+  },
+  // 28. Asphalt: Los Angeles Downtown Boulevard Loop & Sandy Shores Link
+  {
+    kind: 'asphalt',
+    halfWidth: 6.4,
+    controlPoints: [
+      [-3465, 0, 2745],
+      [-3775, 0, 2745],
+      [-3775, 0, 2985],
+      [-3465, 0, 2985],
+      [-3465, 0, 2745],
+    ],
+  },
+  // 29. Asphalt: Los Angeles -> Sandy Shores South Coast Highway Link
+  {
+    kind: 'asphalt',
+    halfWidth: 6.4,
+    controlPoints: [
+      [-2450, 0, 2320],
+      [-2980, 0, 2660],
+      [-3465, 0, 2860],
+    ],
+  },
+  // 30. Asphalt: SMOOTH Engineered Alpine Grand Hairpin Pass (Highlands -> Valley -> Miasto w Górach)
+  {
+    kind: 'asphalt',
+    halfWidth: 6.8,
+    controlPoints: [
+      [520, 0, -680],
+      [340, 0, -1060],
+      [140, 0, -1420],
+      [-110, 0, -1690],
+      [220, 0, -1940],
+      [-85, 0, -2175],
+      [165, 0, -2345],
+      [60, 0, -2495],
+      [60, 0, -2525],
+    ],
+  },
+  // 31. Asphalt: Miasto w Górach (Alpine City) Plateau Loop
+  {
+    kind: 'asphalt',
+    halfWidth: 6.4,
+    controlPoints: [
+      [-40, 0, -2715],
+      [160, 0, -2715],
+      [160, 0, -2525],
+      [-40, 0, -2525],
+      [-40, 0, -2715],
+    ],
+  },
+  // 32. Asphalt: SMOOTH West Col du Horizon (Miasto w Górach -> South-West Saddle -> North Ring Highway)
+  {
+    kind: 'asphalt',
+    halfWidth: 6.5,
+    controlPoints: [
+      [-40, 0, -2620],
+      [-210, 0, -2465],
+      [-510, 0, -2510],
+      [-715, 0, -2840],
+      [-620, 0, -3280],
+    ],
+  },
+  // 33. Asphalt: SMOOTH East Panorama Alpine Descent (Miasto w Górach -> Saddle -> London West)
+  {
+    kind: 'asphalt',
+    halfWidth: 6.6,
+    controlPoints: [
+      [160, 0, -2620],
+      [330, 0, -2385],
+      [630, 0, -2255],
+      [960, 0, -2185],
+      [1260, 0, -2150],
+    ],
+  },
+
+  // === NEW EXPANDED ASPHALT METROPOLISES & CONTINENTAL EXPRESSWAYS ===
+  // 34. Asphalt: MOSKWA Grand Prospekt & East-West Kremlin Avenue
+  {
+    kind: 'asphalt',
+    halfWidth: 7.4,
+    controlPoints: [
+      [2520, 0, -2650],
+      [3040, 0, -2650],
+      [3340, 0, -2650],
+      [3550, 0, -2650],
+      [3820, 0, -2650],
+      [4280, 0, -2520],
+    ],
+  },
+  // 35. Asphalt: MOSKWA MKAD Inner Garden Ring Loop
+  {
+    kind: 'asphalt',
+    halfWidth: 6.8,
+    controlPoints: [
+      [3290, 0, -2855],
+      [3815, 0, -2855],
+      [3815, 0, -2445],
+      [3290, 0, -2445],
+      [3290, 0, -2855],
+    ],
+  },
+  // 36. Asphalt: MOSKWA <-> LONDYN Northern Superhighway Express
+  {
+    kind: 'asphalt',
+    halfWidth: 7.2,
+    controlPoints: [
+      [1840, 0, -2420],
+      [2380, 0, -2560],
+      [2920, 0, -2620],
+      [3290, 0, -2650],
+    ],
+  },
+  // 37. Asphalt: MOSKWA <-> LUBLIN North-South Autobahn (Eastern Frontier)
+  {
+    kind: 'asphalt',
+    halfWidth: 7.0,
+    controlPoints: [
+      [3550, 0, -2445],
+      [3580, 0, -1840],
+      [3480, 0, -1180],
+      [3340, 0, -685],
+    ],
+  },
+  // 38. Asphalt: MOSKWA North Polar Highway -> Arctic Pass
+  {
+    kind: 'asphalt',
+    halfWidth: 6.8,
+    controlPoints: [
+      [3550, 0, -2855],
+      [3240, 0, -3420],
+      [2460, 0, -3780],
+      [1680, 0, -3180],
+    ],
+  },
+  // 39. Asphalt: TOKIO Shuto Wangan Expressway & Shibuya Crossing Axis
+  {
+    kind: 'asphalt',
+    halfWidth: 7.5,
+    controlPoints: [
+      [-4680, 0, -1180],
+      [-4350, 0, -1180],
+      [-4120, 0, -1180],
+      [-3860, 0, -1180],
+      [-3520, 0, -1380],
+      [-3180, 0, -2060],
+    ],
+  },
+  // 40. Asphalt: TOKIO Shibuya-Shinjuku Metropolitan Ring Loop
+  {
+    kind: 'asphalt',
+    halfWidth: 6.8,
+    controlPoints: [
+      [-4340, 0, -1395],
+      [-3890, 0, -1395],
+      [-3890, 0, -965],
+      [-4340, 0, -965],
+      [-4340, 0, -1395],
+    ],
+  },
+  // 41. Asphalt: TOKIO <-> LOS ANGELES Grand Pacific Coast Highway
+  {
+    kind: 'asphalt',
+    halfWidth: 7.2,
+    controlPoints: [
+      [-4120, 0, -965],
+      [-4280, 0, -240],
+      [-4460, 0, 680],
+      [-4380, 0, 1680],
+      [-4060, 0, 2480],
+      [-3775, 0, 2745],
+    ],
+  },
+  // 42. Asphalt: TOKIO <-> SANDY SHORES Express Diagonal Highway
+  {
+    kind: 'asphalt',
+    halfWidth: 6.8,
+    controlPoints: [
+      [-3890, 0, -965],
+      [-3420, 0, -360],
+      [-2960, 0, 240],
+      [-2480, 0, 740],
+      [-2150, 0, 910],
+    ],
+  },
+  // 43. Asphalt: Wielkie Jezioro Full Perimeter Scenic Ring Road
+  {
+    kind: 'asphalt',
+    halfWidth: 6.4,
+    controlPoints: [
+      [975, 0, -230],
+      [1120, 0, -680],
+      [1580, 0, -845],
+      [2040, 0, -680],
+      [2165, 0, -230],
+      [2040, 0, 245],
+      [1580, 0, 415],
+      [1120, 0, 245],
+      [975, 0, -230],
+    ],
+  },
+  // 44. Asphalt: Dzbenin <-> Lublin Eastern Jungle-to-Castle Highway
+  {
+    kind: 'asphalt',
+    halfWidth: 6.6,
+    controlPoints: [
+      [2560, 0, 1280],
+      [2940, 0, 720],
+      [3180, 0, 120],
+      [3340, 0, -430],
+    ],
+  },
+  // 45. Asphalt: Central Super-Cross (Arequipa -> Proving Ground -> Lake South -> Lublin West)
+  {
+    kind: 'asphalt',
+    halfWidth: 6.6,
+    controlPoints: [
+      [585, 0, 2195],
+      [1140, 0, 1620],
+      [1480, 0, 960],
+      [1580, 0, 415],
+    ],
+  },
+  // 46. Asphalt: Mountain North -> Arctic North Ring Expressway
+  {
+    kind: 'asphalt',
+    halfWidth: 6.4,
+    controlPoints: [
+      [160, 0, -2715],
+      [420, 0, -3260],
+      [580, 0, -3720],
+      [580, 0, -4120],
+    ],
+  },
+
+  // === RALLY STAGES (GRAVEL / SZUTER OES) ===
+  // Gravel 1: Cairngorm Mountain Ridge -> Hub -> Proving Ground -> SE Coast Trail
+  {
+    kind: 'gravel',
+    halfWidth: 5.4,
+    controlPoints: [
+      [-1240, 0, -820],
+      [-960, 0, -640],
+      [-670, 0, -460],
+      [-380, 0, -220],
+      [-120, 0, -75],
+      [135, 0, 160],
+      [385, 0, 360],
+      [640, 0, 580],
+      [960, 0, 820],
+    ],
+  },
+  // Gravel 2: High Mountain North Moorland Rally Stage
+  {
+    kind: 'gravel',
+    halfWidth: 5.4,
+    controlPoints: [
+      [-920, 0, -960],
+      [-560, 0, -820],
+      [-180, 0, -780],
+      [260, 0, -720],
+      [680, 0, -840],
+      [980, 0, -540],
+      [780, 0, -260],
+      [360, 0, -420],
+      [-120, 0, -490],
+    ],
+  },
+  // Gravel 3: Desert Canyon & Red Rock Baja Trail around Sandy Shores
+  {
+    kind: 'gravel',
+    halfWidth: 5.6,
+    controlPoints: [
+      [-1640, 0, 1560],
+      [-2160, 0, 1940],
+      [-2920, 0, 1820],
+      [-3320, 0, 960],
+      [-2880, 0, 180],
+      [-2240, 0, 380],
+      [-1780, 0, 620],
+    ],
+  },
+  // Gravel 4: Dzbenin Jungle River & Temple Canopy Rally Stage
+  {
+    kind: 'gravel',
+    halfWidth: 5.6,
+    controlPoints: [
+      [1520, 0, 1860],
+      [2040, 0, 1740],
+      [2720, 0, 1840],
+      [3180, 0, 1180],
+      [2920, 0, 480],
+      [2180, 0, 620],
+      [1820, 0, 1020],
+    ],
+  },
+  // Gravel 5: Coast-to-Coast Southern Desert <-> Jungle Dunes & Rainforest Trail
+  {
+    kind: 'gravel',
+    halfWidth: 5.6,
+    controlPoints: [
+      [-1740, 0, 2180],
+      [-860, 0, 2380],
+      [180, 0, 2460],
+      [1120, 0, 2180],
+      [1820, 0, 1680],
     ],
   },
   // Gravel 6: Red Rock Canyon Gorge Highway (Sandy Shores -> Canyon -> Arequipa Valley)
   {
     kind: 'gravel',
-    halfWidth: 6.0,
+    halfWidth: 6.2,
     controlPoints: [
       [-1990, 0, 1210],
       [-2010, 0, 1580],
@@ -447,16 +1065,467 @@ const EXTRA_ROAD_CONTROL_SPECS: {
       [255, 0, 2160],
     ],
   },
+  // Gravel 7: Alpine High-Saddle Scenic Rally Loop (smoothly weaving between peaks!)
+  {
+    kind: 'gravel',
+    halfWidth: 5.5,
+    controlPoints: [
+      [160, 0, -2715],
+      [285, 0, -2775],
+      [220, 0, -2960],
+      [60, 0, -2920],
+      [-105, 0, -2845],
+      [-155, 0, -2725],
+      [-40, 0, -2715],
+    ],
+  },
+  // Gravel 8: Volcano Caldera Inner Descent & Lava Floor Rally Spiral
+  {
+    kind: 'gravel',
+    halfWidth: 5.6,
+    controlPoints: buildVolcanoCalderaDescentPoints(),
+  },
+  // Gravel 9: Moscow Birch Taiga & River Rally Special
+  {
+    kind: 'gravel',
+    halfWidth: 5.5,
+    controlPoints: [
+      [3815, 0, -2855],
+      [4280, 0, -3120],
+      [4460, 0, -2380],
+      [4180, 0, -1720],
+      [3680, 0, -1980],
+      [3815, 0, -2445],
+    ],
+  },
+  // Gravel 10: Tokyo Hakone Forest & Foothill Touge Gravel Stage
+  {
+    kind: 'gravel',
+    halfWidth: 5.5,
+    controlPoints: [
+      [-3890, 0, -1395],
+      [-3560, 0, -1620],
+      [-3420, 0, -1120],
+      [-3640, 0, -760],
+      [-3890, 0, -965],
+    ],
+  },
+  // Gravel 11: Lublin Fields & Wieprz Valley Dirt Rally OES
+  {
+    kind: 'gravel',
+    halfWidth: 5.4,
+    controlPoints: [
+      [3470, 0, -685],
+      [3840, 0, -940],
+      [4180, 0, -760],
+      [4050, 0, -240],
+      [3720, 0, -160],
+      [3470, 0, -430],
+    ],
+  },
+  // Gravel 12: Los Angeles San Gabriel Foothills Rally Stage
+  {
+    kind: 'gravel',
+    halfWidth: 5.5,
+    controlPoints: [
+      [-3465, 0, 2745],
+      [-3280, 0, 2320],
+      [-3640, 0, 2120],
+      [-4020, 0, 2360],
+      [-3775, 0, 2745],
+    ],
+  },
+  // Gravel 13: Arequipa Andean Terrace Hairpin Rally OES
+  {
+    kind: 'gravel',
+    halfWidth: 5.4,
+    controlPoints: [
+      [585, 0, 2195],
+      [860, 0, 2420],
+      [780, 0, 2790],
+      [320, 0, 2740],
+      [90, 0, 2440],
+      [255, 0, 2160],
+    ],
+  },
+  // Gravel 14: Great Lake Northern Pines & Shore Rally Trail
+  {
+    kind: 'gravel',
+    halfWidth: 5.4,
+    controlPoints: [
+      [920, 0, -820],
+      [1380, 0, -1080],
+      [1860, 0, -1120],
+      [2180, 0, -740],
+      [2040, 0, -680],
+    ],
+  },
+  // Gravel 15: West Highlands Loch & Windfarm Gravel Stage
+  {
+    kind: 'gravel',
+    halfWidth: 5.4,
+    controlPoints: [
+      [-1180, 0, -680],
+      [-1460, 0, -320],
+      [-1490, 0, 220],
+      [-1320, 0, 580],
+      [-640, 0, 320],
+    ],
+  },
+
+  // === CROSS-COUNTRY TRAILS ("DROGI PRZEŁAJOWE" · BAJA / RAID / MUD / OFF-ROAD) ===
+  // Cross-Country 1: Trans-Desert Baja Raid (Sandy Shores Dunes -> Mesas -> West Foothills)
+  {
+    kind: 'crosscountry',
+    halfWidth: 6.2,
+    controlPoints: [
+      [-2620, 0, 1480],
+      [-3120, 0, 1080],
+      [-3280, 0, 420],
+      [-3080, 0, -240],
+      [-3420, 0, -780],
+      [-3890, 0, -965],
+    ],
+  },
+  // Cross-Country 2: Great Volcano West Basalt Ridge Raid
+  {
+    kind: 'crosscountry',
+    halfWidth: 6.0,
+    controlPoints: [
+      [-3520, 0, -2180],
+      [-3160, 0, -2420],
+      [-2920, 0, -2780],
+      [-2480, 0, -3040],
+      [-2060, 0, -2880],
+    ],
+  },
+  // Cross-Country 3: Red Rock Canyon Rim Overlook Trail (South Cliff Raid)
+  {
+    kind: 'crosscountry',
+    halfWidth: 5.8,
+    controlPoints: [
+      [-2150, 0, 1460],
+      [-1880, 0, 1640],
+      [-1480, 0, 1710],
+      [-1040, 0, 1860],
+      [-680, 0, 1980],
+    ],
+  },
+  // Cross-Country 4: Deep Jungle Expedition (Dzbenin -> Tropical Lagoon -> East Coast Border)
+  {
+    kind: 'crosscountry',
+    halfWidth: 6.0,
+    controlPoints: [
+      [2250, 0, 1470],
+      [2520, 0, 1780],
+      [2940, 0, 2060],
+      [3420, 0, 1920],
+      [3880, 0, 1820],
+      [4320, 0, 1360],
+    ],
+  },
+  // Cross-Country 5: Southern Safari Coast-to-Coast Raid (LA -> Desert South -> Arequipa -> Jungle)
+  {
+    kind: 'crosscountry',
+    halfWidth: 6.4,
+    controlPoints: [
+      [-3465, 0, 2985],
+      [-2860, 0, 3180],
+      [-1960, 0, 3120],
+      [-980, 0, 3260],
+      [120, 0, 3280],
+      [1260, 0, 2920],
+      [2280, 0, 2380],
+      [2720, 0, 1840],
+    ],
+  },
+  // Cross-Country 6: Alpine Glacier -> Arctic Tundra Raid (Mountains -> Polar Frontier -> Moscow NW)
+  {
+    kind: 'crosscountry',
+    halfWidth: 6.0,
+    controlPoints: [
+      [-155, 0, -2840],
+      [-460, 0, -3220],
+      [80, 0, -3560],
+      [780, 0, -3720],
+      [1480, 0, -3820],
+      [2340, 0, -3540],
+      [3080, 0, -3120],
+      [3290, 0, -2855],
+    ],
+  },
+  // Cross-Country 7: Moscow Taiga -> Lublin Forest Cross-Country Raid
+  {
+    kind: 'crosscountry',
+    halfWidth: 6.0,
+    controlPoints: [
+      [3290, 0, -2445],
+      [2980, 0, -1920],
+      [2860, 0, -1320],
+      [2940, 0, -860],
+      [3210, 0, -685],
+    ],
+  },
+  // Cross-Country 8: Great Lake Muddy Shores & East Peninsula Expedition
+  {
+    kind: 'crosscountry',
+    halfWidth: 5.8,
+    controlPoints: [
+      [1580, 0, 415],
+      [2040, 0, 490],
+      [2460, 0, 180],
+      [2760, 0, -260],
+      [2680, 0, -760],
+      [2160, 0, -980],
+    ],
+  },
+  // Cross-Country 9: Central Highlands Bog & Quarry Off-Road Scramble
+  {
+    kind: 'crosscountry',
+    halfWidth: 5.8,
+    controlPoints: [
+      [-640, 0, 320],
+      [-660, 0, 560],
+      [-380, 0, 780],
+      [20, 0, 1180],
+      [-320, 0, 1680],
+      [-740, 0, 1460],
+    ],
+  },
+  // Cross-Country 10: Tokyo Coastal Cliffs -> Sandy Shores Beach Run
+  {
+    kind: 'crosscountry',
+    halfWidth: 6.2,
+    controlPoints: [
+      [-4340, 0, -965],
+      [-4580, 0, -380],
+      [-4640, 0, 380],
+      [-4360, 0, 1180],
+      [-3920, 0, 1780],
+      [-3520, 0, 2240],
+    ],
+  },
+  // Cross-Country 11: Northern Mountains -> Volcano Foothills Ridge Raid
+  {
+    kind: 'crosscountry',
+    halfWidth: 6.0,
+    controlPoints: [
+      [-715, 0, -2840],
+      [-1080, 0, -2960],
+      [-1460, 0, -3280],
+      [-1920, 0, -3560],
+      [-2680, 0, -3620],
+      [-3360, 0, -3180],
+    ],
+  },
+  // Cross-Country 12: Far East Lublin -> Dzbenin Swamp & Jungle Border Trail
+  {
+    kind: 'crosscountry',
+    halfWidth: 6.0,
+    controlPoints: [
+      [4140, 0, -340],
+      [4460, 0, 420],
+      [4280, 0, 1080],
+      [3680, 0, 1440],
+      [2920, 0, 1280],
+    ],
+  },
+  // Cross-Country 13: London Docks -> Great Lake West Shore Mud Run
+  {
+    kind: 'crosscountry',
+    halfWidth: 5.8,
+    controlPoints: [
+      [1240, 0, -1960],
+      [960, 0, -1580],
+      [780, 0, -1080],
+      [940, 0, -560],
+      [975, 0, -230],
+    ],
+  },
+  // Cross-Country 14: Moscow East Steppe Horizon Trail
+  {
+    kind: 'crosscountry',
+    halfWidth: 6.0,
+    controlPoints: [
+      [4280, 0, -2520],
+      [4640, 0, -1860],
+      [4540, 0, -1120],
+      [4180, 0, -760],
+    ],
+  },
 ];
 
-let cachedExtraRoads: ExtraRoadSplineData[] | null = null;
+interface RoadSegEntry {
+  ax: number;
+  ay: number;
+  az: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  invLenSq: number;
+  halfW: number;
+  isBridge: boolean;
+}
 
-export function getHorizonExtraRoads(): ExtraRoadSplineData[] {
-  if (cachedExtraRoads) return cachedExtraRoads;
+const ROAD_GRID_CELL = 64;
+let cachedExtraRoads: ExtraRoadSplineData[] | null = null;
+let cachedMainRingSamples: THREE.Vector3[] | null = null;
+let cachedRoadSegments: RoadSegEntry[] = [];
+let cachedRoadGrid: Map<number, number[]> | null = null;
+let roadVisitedStamp: Int32Array = new Int32Array(0);
+let roadQueryCounter = 1;
+
+function isHorizonWaterBridgeXY(x: number, z: number, rawY: number): boolean {
+  if (rawY >= -0.32) {
+    // London Tower Bridge over River Thames channel at x~1550, z~-1840
+    if (x > 1495 && x < 1605 && Math.abs(z - -1840) < 58) return true;
+    return false;
+  }
+  if (Math.hypot(x - HORIZON_LAKE_POS.x, z - HORIZON_LAKE_POS.z) < HORIZON_LAKE_POS.r + 14) return true;
+  if (Math.hypot(x - 245, z - -105) < 135) return true;
+  if (Math.hypot(x - 2660, z - 1620) < 140) return true;
+  if (Math.hypot(x - -4260, z - 3180) < 318) return true;
+  if (x > 960 && x < 2140 && Math.abs(z - -1840) < 58) return true;
+  return false;
+}
+
+function isFlatUrbanAnchorXY(x: number, z: number): boolean {
+  if (Math.hypot(x - HORIZON_HUB_POS.x, z - HORIZON_HUB_POS.z) < 75) return true;
+  if (Math.hypot(x - HORIZON_EDINBURGH_POS.x, z - HORIZON_EDINBURGH_POS.z) < 135) return true;
+  if (Math.hypot(x - HORIZON_LONDON_POS.x, z - HORIZON_LONDON_POS.z) < 385 && Math.abs(z - -1840) > 58) return true;
+  if (Math.hypot(x - HORIZON_LUBLIN_POS.x, z - HORIZON_LUBLIN_POS.z) < 235) return true;
+  if (Math.hypot(x - HORIZON_LOS_ANGELES_POS.x, z - HORIZON_LOS_ANGELES_POS.z) < 275) return true;
+  if (Math.hypot(x - HORIZON_MOSCOW_POS.x, z - HORIZON_MOSCOW_POS.z) < 295) return true;
+  if (Math.hypot(x - HORIZON_TOKYO_POS.x, z - HORIZON_TOKYO_POS.z) < 315) return true;
+  if (Math.hypot(x - HORIZON_SANDY_SHORES_POS.x, z - HORIZON_SANDY_SHORES_POS.z) < 235) return true;
+  if (Math.hypot(x - HORIZON_DZBENIN_POS.x, z - HORIZON_DZBENIN_POS.z) < 200) return true;
+  if (Math.hypot(x - HORIZON_AREQUIPA_POS.x, z - HORIZON_AREQUIPA_POS.z) < 190) return true;
+  if (Math.hypot(x - HORIZON_MOUNTAIN_CITY_POS.x, z - HORIZON_MOUNTAIN_CITY_POS.z) < 205) return true;
+  return false;
+}
+
+function computeSmoothedRoadElevations(pts: THREE.Vector3[], closed: boolean): boolean[] {
+  const n = pts.length;
+  const rawY = new Float64Array(n);
+  const smoothY = new Float64Array(n);
+  const pinned = new Uint8Array(n);
+  const isBridge = new Array<boolean>(n);
+
+  for (let i = 0; i < n; i++) {
+    const ry = baseTerrainHeightAt(pts[i].x, pts[i].z);
+    const bridge = isHorizonWaterBridgeXY(pts[i].x, pts[i].z, ry);
+    isBridge[i] = bridge;
+    if (bridge) {
+      rawY[i] = Math.max(ry, 0.95);
+      pinned[i] = 1;
+    } else {
+      rawY[i] = ry;
+      if (isFlatUrbanAnchorXY(pts[i].x, pts[i].z)) {
+        pinned[i] = 1;
+      }
+    }
+    smoothY[i] = rawY[i];
+  }
+
+  // 18 passes of longitudinal profile smoothing eliminates rollercoaster bumps on volcano & mountains
+  const passes = 18;
+  const tmp = new Float64Array(n);
+  for (let pass = 0; pass < passes; pass++) {
+    for (let i = 0; i < n; i++) {
+      if (pinned[i]) {
+        tmp[i] = rawY[i];
+        continue;
+      }
+      if (!closed && (i === 0 || i === n - 1)) {
+        tmp[i] = smoothY[i];
+        continue;
+      }
+      const prev = smoothY[(i - 1 + n) % n];
+      const next = smoothY[(i + 1) % n];
+      tmp[i] = prev * 0.25 + smoothY[i] * 0.5 + next * 0.25;
+    }
+    smoothY.set(tmp);
+  }
+
+  for (let i = 0; i < n; i++) {
+    pts[i].y = smoothY[i];
+  }
+  return isBridge;
+}
+
+function gridKey(gx: number, gz: number): number {
+  return (gx + 512) * 2048 + (gz + 512);
+}
+
+function ensureHorizonRoadNetwork(): void {
+  if (cachedExtraRoads && cachedRoadGrid) return;
+
+  const segments: RoadSegEntry[] = [];
+  const grid = new Map<number, number[]>();
+
+  const registerPolyline = (pts: THREE.Vector3[], bridgeFlags: boolean[], halfW: number, closed: boolean) => {
+    const pad = halfW + 28;
+    const count = closed ? pts.length : pts.length - 1;
+    for (let i = 0; i < count; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dz = b.z - a.z;
+      const lenSq = dx * dx + dz * dz;
+      if (lenSq < 1e-4) continue;
+      const segIdx = segments.length;
+      segments.push({
+        ax: a.x,
+        ay: a.y,
+        az: a.z,
+        dx,
+        dy,
+        dz,
+        invLenSq: 1 / lenSq,
+        halfW,
+        isBridge: Boolean(bridgeFlags[i] || bridgeFlags[(i + 1) % pts.length]),
+      });
+
+      const minGX = Math.floor((Math.min(a.x, b.x) - pad) / ROAD_GRID_CELL);
+      const maxGX = Math.floor((Math.max(a.x, b.x) + pad) / ROAD_GRID_CELL);
+      const minGZ = Math.floor((Math.min(a.z, b.z) - pad) / ROAD_GRID_CELL);
+      const maxGZ = Math.floor((Math.max(a.z, b.z) + pad) / ROAD_GRID_CELL);
+      for (let gx = minGX; gx <= maxGX; gx++) {
+        for (let gz = minGZ; gz <= maxGZ; gz++) {
+          const key = gridKey(gx, gz);
+          let arr = grid.get(key);
+          if (!arr) {
+            arr = [];
+            grid.set(key, arr);
+          }
+          arr.push(segIdx);
+        }
+      }
+    }
+  };
+
+  // 1. Main Ring Road from TRACKS.fh4.controlPoints
+  const mainVecs = TRACKS.fh4.controlPoints.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+  const mainCurve = new THREE.CatmullRomCurve3(mainVecs, true, 'catmullrom', 0.5);
+  const MAIN_COUNT = 2000;
+  const mainPts: THREE.Vector3[] = [];
+  for (let i = 0; i < MAIN_COUNT; i++) {
+    mainPts.push(mainCurve.getPointAt(i / MAIN_COUNT));
+  }
+  const mainBridgeFlags = computeSmoothedRoadElevations(mainPts, true);
+  cachedMainRingSamples = mainPts;
+  registerPolyline(mainPts, mainBridgeFlags, TRACKS.fh4.roadHalfWidth, true);
+
+  // 2. All Extra Asphalt, Rally Gravel & Cross-Country Roads
   cachedExtraRoads = EXTRA_ROAD_CONTROL_SPECS.map((spec) => {
     const vectors = spec.controlPoints.map(([x, y, z]) => new THREE.Vector3(x, y, z));
     const curve = new THREE.CatmullRomCurve3(vectors, false, 'catmullrom', 0.5);
-    const segs = 160;
+    let approxLen = 0;
+    for (let i = 1; i < vectors.length; i++) {
+      approxLen += vectors[i].distanceTo(vectors[i - 1]);
+    }
+    const segs = Math.max(200, Math.min(820, Math.round(approxLen / 8.5)));
     const pts: THREE.Vector3[] = [];
     let minX = Infinity;
     let maxX = -Infinity;
@@ -470,17 +1539,33 @@ export function getHorizonExtraRoads(): ExtraRoadSplineData[] {
       if (p.z < minZ) minZ = p.z;
       if (p.z > maxZ) maxZ = p.z;
     }
+    const isBridgeFlags = computeSmoothedRoadElevations(pts, false);
+    registerPolyline(pts, isBridgeFlags, spec.halfWidth, false);
     return {
       kind: spec.kind,
       halfWidth: spec.halfWidth,
       points: pts,
-      minX: minX - spec.halfWidth - 4,
-      maxX: maxX + spec.halfWidth + 4,
-      minZ: minZ - spec.halfWidth - 4,
-      maxZ: maxZ + spec.halfWidth + 4,
+      isBridgeFlags,
+      minX: minX - spec.halfWidth - 6,
+      maxX: maxX + spec.halfWidth + 6,
+      minZ: minZ - spec.halfWidth - 6,
+      maxZ: maxZ + spec.halfWidth + 6,
     };
   });
-  return cachedExtraRoads;
+
+  cachedRoadSegments = segments;
+  cachedRoadGrid = grid;
+  roadVisitedStamp = new Int32Array(segments.length);
+}
+
+export function getHorizonExtraRoads(): ExtraRoadSplineData[] {
+  ensureHorizonRoadNetwork();
+  return cachedExtraRoads!;
+}
+
+export function getHorizonMainRingPoints(): THREE.Vector3[] {
+  ensureHorizonRoadNetwork();
+  return cachedMainRingSamples!;
 }
 
 function evalHorizonRampHeight(x: number, z: number, r: HorizonRampSpec): number {
@@ -511,7 +1596,25 @@ function evalHorizonRampHeight(x: number, z: number, r: HorizonRampSpec): number
   return r.height * (1 - u * u) * sideBlend;
 }
 
-export function freeRoamHeightAt(x: number, z: number): number {
+function evalHorizonRampsAndBumpAt(x: number, z: number): number {
+  let rampH = 0;
+  for (let i = 0; i < HORIZON_RAMPS.length; i++) {
+    const h = evalHorizonRampHeight(x, z, HORIZON_RAMPS[i]);
+    if (h > rampH) rampH = h;
+  }
+
+  let bumpH = 0;
+  if (x >= 624 && x <= 652 && z >= 498 && z <= 618) {
+    const edgeX = 1 - THREE.MathUtils.smoothstep(Math.abs(x - 638), 10, 14);
+    const edgeZ =
+      THREE.MathUtils.smoothstep(z, 498, 505) * (1 - THREE.MathUtils.smoothstep(z, 610, 618));
+    bumpH = 0.16 * (0.5 - 0.5 * Math.cos((z - 500) * 0.85)) * edgeX * edgeZ;
+  }
+
+  return rampH + bumpH;
+}
+
+function baseTerrainHeightAt(x: number, z: number): number {
   const hubDist = Math.hypot(x - HORIZON_HUB_POS.x, z - HORIZON_HUB_POS.z);
   const hubFlat = THREE.MathUtils.smoothstep(hubDist, 70, 145);
 
@@ -534,8 +1637,32 @@ export function freeRoamHeightAt(x: number, z: number): number {
   const arequipaDist = Math.hypot(x - HORIZON_AREQUIPA_POS.x, z - HORIZON_AREQUIPA_POS.z);
   const arequipaFlat = THREE.MathUtils.smoothstep(arequipaDist, 185, 310);
 
-  const festVolcDist = Math.hypot(x - -1165, z - -1680);
+  const lublinDist = Math.hypot(x - HORIZON_LUBLIN_POS.x, z - HORIZON_LUBLIN_POS.z);
+  const lublinFlat = THREE.MathUtils.smoothstep(lublinDist, 230, 360);
+
+  const laDist = Math.hypot(x - HORIZON_LOS_ANGELES_POS.x, z - HORIZON_LOS_ANGELES_POS.z);
+  const laFlat = THREE.MathUtils.smoothstep(laDist, 270, 410);
+
+  const moscowDist = Math.hypot(x - HORIZON_MOSCOW_POS.x, z - HORIZON_MOSCOW_POS.z);
+  const moscowFlat = THREE.MathUtils.smoothstep(moscowDist, 290, 440);
+
+  const tokyoDist = Math.hypot(x - HORIZON_TOKYO_POS.x, z - HORIZON_TOKYO_POS.z);
+  const tokyoFlat = THREE.MathUtils.smoothstep(tokyoDist, 310, 460);
+
+  const lakeDist = Math.hypot(x - HORIZON_LAKE_POS.x, z - HORIZON_LAKE_POS.z);
+  const lakeFlat = THREE.MathUtils.smoothstep(lakeDist, 540, 650);
+
+  const festVolcDist = Math.hypot(x - -1120, z - -1750);
   const festVolcFlat = THREE.MathUtils.smoothstep(festVolcDist, 54, 115);
+
+  const festDragDist = Math.hypot(x - 2236, z - 920);
+  const festDragFlat = THREE.MathUtils.smoothstep(festDragDist, 52, 110);
+
+  const festMscDist = Math.hypot(x - 3492, z - -2518);
+  const festMscFlat = THREE.MathUtils.smoothstep(festMscDist, 52, 108);
+
+  const festTkyDist = Math.hypot(x - -4042, z - -1042);
+  const festTkyFlat = THREE.MathUtils.smoothstep(festTkyDist, 52, 108);
 
   const parkEdDist = Math.hypot(x - HORIZON_PARKING_ZONES[0].x, z - HORIZON_PARKING_ZONES[0].z);
   const parkFlat = THREE.MathUtils.smoothstep(parkEdDist, 52, 105);
@@ -548,18 +1675,36 @@ export function freeRoamHeightAt(x: number, z: number): number {
   const dragDist = Math.hypot(dragDistX, dragDistZ);
   const dragFlat = THREE.MathUtils.smoothstep(dragDist, 24, 85);
 
+  const mainDragDX = Math.abs(x - HORIZON_DRAG_POS.x);
+  const mainDragDZ =
+    z < HORIZON_DRAG_POS.endZ
+      ? HORIZON_DRAG_POS.endZ - z
+      : z > HORIZON_DRAG_POS.startZ + 60
+        ? z - (HORIZON_DRAG_POS.startZ + 60)
+        : 0;
+  const mainDragFlat = THREE.MathUtils.smoothstep(Math.hypot(mainDragDX, mainDragDZ), 46, 125);
+
   const flatMask =
     hubFlat *
     edinburghFlat *
     londonFlat *
+    lublinFlat *
+    laFlat *
+    moscowFlat *
+    tokyoFlat *
+    lakeFlat *
     sandyFlat *
     airstripFlat *
     dzbeninFlat *
     arequipaFlat *
     festVolcFlat *
+    festDragFlat *
+    festMscFlat *
+    festTkyFlat *
     parkFlat *
     testFlat *
-    dragFlat;
+    dragFlat *
+    mainDragFlat;
 
   // Base undulating British / World relief
   const rolling =
@@ -582,7 +1727,7 @@ export function freeRoamHeightAt(x: number, z: number): number {
       (1 - THREE.MathUtils.smoothstep(quarryDist, 320, 480));
 
   // DESERT BIOME (West/South-West): sweeping golden sand dunes & flat-topped red rock mesas
-  const desertInfluence = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - -2450, z - 1150), 950, 1850);
+  const desertInfluence = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - -2850, z - 1250), 1250, 2400);
   const sandDunes =
     desertInfluence *
     (Math.sin(x * 0.016 + Math.sin(z * 0.01) * 2.2) * 5.2 +
@@ -601,12 +1746,15 @@ export function freeRoamHeightAt(x: number, z: number): number {
     (1 - THREE.MathUtils.smoothstep(can.dist, 125, 195));
   const cliffStrata = 30.0 * cliffBand * endBlend * (0.85 + 0.15 * Math.sin(x * 0.025 - z * 0.02));
 
-  // VOLCANO ("WULKAN") in NW Highlands (-1650, -1850): towering caldera cone + crater basin
+  // COLOSSAL MEGA VOLCANO ("WULKAN") in NW Highlands (-2350, -2450): 260m cone + wide molten caldera
   const volcDist = Math.hypot(x - HORIZON_VOLCANO_POS.x, z - HORIZON_VOLCANO_POS.z);
   const volcAngle = Math.atan2(z - HORIZON_VOLCANO_POS.z, x - HORIZON_VOLCANO_POS.x);
-  const volcRidges = 1 + 0.045 * Math.sin(volcAngle * 7 + volcDist * 0.012);
-  const coneRise = 98.0 * (1 - THREE.MathUtils.smoothstep(volcDist, 175, 575)) * volcRidges;
-  const craterDip = -44.0 * (1 - THREE.MathUtils.smoothstep(volcDist, 88, 172));
+  const volcRidges =
+    1 +
+    0.055 * Math.sin(volcAngle * 7 + volcDist * 0.008) +
+    0.03 * Math.cos(volcAngle * 13 - volcDist * 0.005);
+  const coneRise = 260.0 * (1 - THREE.MathUtils.smoothstep(volcDist, 320, 1420)) * volcRidges;
+  const craterDip = -105.0 * (1 - THREE.MathUtils.smoothstep(volcDist, 185, 320));
   const volcanoHeight = coneRise + craterDip;
 
   // AREQUIPA ANDEAN FOOTHILLS (South-Central): dramatic terraced valley overlooking White City
@@ -616,7 +1764,7 @@ export function freeRoamHeightAt(x: number, z: number): number {
   const andesPeaks = andesInfluence * (14.0 + 7.5 * Math.sin(x * 0.011) * Math.cos(z * 0.012));
 
   // JUNGLE BIOME (East/South-East): emerald terraces & tropical river lagoon
-  const jungleInfluence = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - 2420, z - 1420), 900, 1800);
+  const jungleInfluence = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - 2750, z - 1550), 1200, 2350);
   const jungleTerraces =
     jungleInfluence *
     (Math.sin(x * 0.011 + z * 0.009) * 5.4 + Math.cos(z * 0.015) * 2.8);
@@ -627,6 +1775,33 @@ export function freeRoamHeightAt(x: number, z: number): number {
   const lochDist = Math.hypot(x - 245, z - -105);
   const lochDip = -3.8 * (1 - THREE.MathUtils.smoothstep(lochDist, 72, 148));
 
+  // Wielkie Jezioro Horizon (1.1 km wide lake with Central Island, Twin Causeway Bridge & Secret Off-Bridge Islet)
+  const islandMask = THREE.MathUtils.smoothstep(lakeDist, 65, 110);
+  const secretIsletDist = Math.hypot(x - 1810, z - -490);
+  const secretIsletMask = THREE.MathUtils.smoothstep(secretIsletDist, 22, 48);
+  const secretIsletRise = 1.45 * (1 - THREE.MathUtils.smoothstep(secretIsletDist, 18, 42));
+  const causewayMask =
+    x >= HORIZON_LAKE_POS.x - HORIZON_LAKE_POS.r - 20 &&
+    x <= HORIZON_LAKE_POS.x + HORIZON_LAKE_POS.r + 20
+      ? THREE.MathUtils.smoothstep(Math.abs(z - HORIZON_LAKE_POS.z), 7.5, 16)
+      : 1;
+  const lakeDip =
+    -4.8 *
+    islandMask *
+    secretIsletMask *
+    (1 - THREE.MathUtils.smoothstep(lakeDist, 450, HORIZON_LAKE_POS.r + 14)) *
+    causewayMask;
+  const lakeIslandRise =
+    1.35 * (1 - THREE.MathUtils.smoothstep(lakeDist, 48, 86)) + secretIsletRise;
+
+  // Pacific Bay west of Los Angeles (Santa Monica Ocean)
+  const laBayDist = Math.hypot(x - -4260, z - 3180);
+  const laBayPierMask =
+    z >= 2980 && z <= 3160 && x <= -3960
+      ? THREE.MathUtils.smoothstep(Math.abs(z - 3045), 9, 18)
+      : 1;
+  const laBayDip = -4.0 * (1 - THREE.MathUtils.smoothstep(laBayDist, 210, 340)) * laBayPierMask;
+
   // London River Thames channel at z ~ -1840 (keeps Tower Bridge roadway at x=1515..1585 dry & level!)
   let thamesDip = 0;
   if (x > 960 && x < 2140 && Math.abs(z - -1840) < 62) {
@@ -635,28 +1810,30 @@ export function freeRoamHeightAt(x: number, z: number): number {
     thamesDip = -2.4 * channelMask * bridgeRoadMask;
   }
 
-  // Ultra-distant outer perimeter mountains outside ~8.4 km playable world
+  // Ultra-distant outer perimeter mountains outside ~12 km playable world
   const radial = Math.hypot(x, z);
   const outerRise =
-    radial > 4150
-      ? Math.pow((radial - 4150) / 420, 1.45) *
-        (28 + 10 * Math.sin(Math.atan2(z, x) * 5))
+    radial > 5800
+      ? Math.pow((radial - 5800) / 480, 1.45) *
+        (36 + 12 * Math.sin(Math.atan2(z, x) * 5))
       : 0;
 
-  let rampH = 0;
-  for (let i = 0; i < HORIZON_RAMPS.length; i++) {
-    const h = evalHorizonRampHeight(x, z, HORIZON_RAMPS[i]);
-    if (h > rampH) rampH = h;
-  }
-
-  // Proving Ground 3D Washboard Test Lane
-  let bumpH = 0;
-  if (x >= 624 && x <= 652 && z >= 498 && z <= 618) {
-    const edgeX = 1 - THREE.MathUtils.smoothstep(Math.abs(x - 638), 10, 14);
-    const edgeZ =
-      THREE.MathUtils.smoothstep(z, 498, 505) * (1 - THREE.MathUtils.smoothstep(z, 610, 618));
-    bumpH = 0.16 * (0.5 - 0.5 * Math.cos((z - 500) * 0.85)) * edgeX * edgeZ;
-  }
+  // ALPINE MOUNTAINS ("GÓRY HORIZON") & HIGH MOUNTAIN CITY PLATEAU ("MIASTO W GÓRACH")
+  const mtnCityDist = Math.hypot(x - HORIZON_MOUNTAIN_CITY_POS.x, z - HORIZON_MOUNTAIN_CITY_POS.z);
+  const mtnCityFlat = 1 - THREE.MathUtils.smoothstep(mtnCityDist, 215, 305);
+  const mtnMassifCore = 92.0 * (1 - THREE.MathUtils.smoothstep(mtnCityDist, 225, 930));
+  const mtnRidgeWave =
+    (1 - mtnCityFlat) *
+    (1 - THREE.MathUtils.smoothstep(mtnCityDist, 240, 910)) *
+    (9.5 * Math.sin(x * 0.011 + z * 0.008) + 6.5 * Math.cos(x * 0.017 - z * 0.014));
+  const mtnPeak1 = 108.0 * (1 - THREE.MathUtils.smoothstep(Math.hypot(x - -240, z - -2960), 68, 300));
+  const mtnPeak2 = 116.0 * (1 - THREE.MathUtils.smoothstep(Math.hypot(x - 380, z - -2940), 74, 320));
+  const mtnPeak3 = 82.0 * (1 - THREE.MathUtils.smoothstep(Math.hypot(x - 490, z - -2520), 65, 275));
+  const mtnPeak4 = 86.0 * (1 - THREE.MathUtils.smoothstep(Math.hypot(x - -375, z - -2560), 65, 275));
+  const mtnPeak5 = 98.0 * (1 - THREE.MathUtils.smoothstep(Math.hypot(x - 75, z - -3110), 68, 290));
+  const mountainsHeight =
+    mtnMassifCore +
+    (mtnRidgeWave + mtnPeak1 + mtnPeak2 + mtnPeak3 + mtnPeak4 + mtnPeak5) * (1 - mtnCityFlat);
 
   const terrainRelief =
     (rolling +
@@ -670,23 +1847,139 @@ export function freeRoamHeightAt(x: number, z: number): number {
       volcanoHeight +
       andesPeaks +
       jungleTerraces) *
-    flatMask;
+      flatMask *
+      (1 - mtnCityFlat) +
+    mountainsHeight;
 
   return Math.max(
     -13.5,
-    terrainRelief + gorgeFloorDip + lochDip + lagoonDip + thamesDip + outerRise + rampH + bumpH
+    terrainRelief +
+      gorgeFloorDip +
+      lochDip +
+      lakeDip +
+      lakeIslandRise +
+      laBayDip +
+      lagoonDip +
+      thamesDip +
+      outerRise
   );
+}
+
+function evalRoadGrading(x: number, z: number, baseH: number, forTerrainMesh: boolean): number {
+  ensureHorizonRoadNetwork();
+  const grid = cachedRoadGrid!;
+  const segments = cachedRoadSegments;
+
+  roadQueryCounter++;
+  if (roadQueryCounter > 1_000_000_000) {
+    roadVisitedStamp.fill(0);
+    roadQueryCounter = 1;
+  }
+  const stamp = roadQueryCounter;
+
+  const gx0 = Math.floor(x / ROAD_GRID_CELL);
+  const gz0 = Math.floor(z / ROAD_GRID_CELL);
+
+  let wSum = 0;
+  let wTotal = 0;
+  let maxBlend = 0;
+  let maxSubgradeDip = 0;
+
+  let bridgeWSum = 0;
+  let bridgeWTotal = 0;
+
+  for (let ox = -1; ox <= 1; ox++) {
+    for (let oz = -1; oz <= 1; oz++) {
+      const bucket = grid.get(gridKey(gx0 + ox, gz0 + oz));
+      if (!bucket) continue;
+      for (let k = 0; k < bucket.length; k++) {
+        const segIdx = bucket[k];
+        if (roadVisitedStamp[segIdx] === stamp) continue;
+        roadVisitedStamp[segIdx] = stamp;
+
+        const seg = segments[segIdx];
+        const t = THREE.MathUtils.clamp(
+          ((x - seg.ax) * seg.dx + (z - seg.az) * seg.dz) * seg.invLenSq,
+          0,
+          1
+        );
+        const cx = seg.ax + seg.dx * t;
+        const cz = seg.az + seg.dz * t;
+        const d = Math.hypot(x - cx, z - cz);
+
+        if (seg.isBridge) {
+          if (!forTerrainMesh && d <= seg.halfW + 2.4) {
+            const roadY = seg.ay + seg.dy * t;
+            const bw = 1 / (d * 0.25 + 0.05);
+            bridgeWSum += roadY * bw;
+            bridgeWTotal += bw;
+          }
+          continue;
+        }
+
+        const reach = seg.halfW + 24.0;
+        if (d < reach) {
+          const roadY = seg.ay + seg.dy * t;
+          const fade = 1 - THREE.MathUtils.smoothstep(d, seg.halfW + 4.0, reach);
+          if (fade > maxBlend) maxBlend = fade;
+          const invD = 1 / Math.max(0.25, d - seg.halfW * 0.65);
+          wSum += roadY * invD * fade;
+          wTotal += invD * fade;
+
+          if (forTerrainMesh) {
+            const subFade = 1 - THREE.MathUtils.smoothstep(d, seg.halfW + 3.0, seg.halfW + 14.5);
+            if (subFade > maxSubgradeDip) maxSubgradeDip = subFade;
+          }
+        }
+      }
+    }
+  }
+
+  if (!forTerrainMesh && bridgeWTotal > 0) {
+    return bridgeWSum / bridgeWTotal;
+  }
+
+  if (wTotal > 0) {
+    const avgRoadY = wSum / wTotal;
+    let graded = THREE.MathUtils.lerp(baseH, avgRoadY, maxBlend);
+    if (forTerrainMesh) {
+      graded -= maxSubgradeDip * 0.62;
+    }
+    return graded;
+  }
+
+  return baseH;
+}
+
+export function freeRoamHeightAt(x: number, z: number): number {
+  const baseH = baseTerrainHeightAt(x, z);
+  const graded = evalRoadGrading(x, z, baseH, false);
+  return Math.max(-13.5, graded + evalHorizonRampsAndBumpAt(x, z));
+}
+
+export function freeRoamTerrainMeshHeightAt(x: number, z: number): number {
+  const baseH = baseTerrainHeightAt(x, z);
+  const graded = evalRoadGrading(x, z, baseH, true);
+  return Math.max(-13.5, graded + evalHorizonRampsAndBumpAt(x, z));
 }
 
 export type FreeRoamSurfaceKind =
   | 'testpad'
+  | 'dragstrip'
   | 'hub'
   | 'festival'
   | 'edinburgh'
   | 'london'
+  | 'lublin'
+  | 'los_angeles'
+  | 'moscow'
+  | 'tokyo'
+  | 'lake'
   | 'sandy_shores'
   | 'dzbenin'
   | 'arequipa'
+  | 'mountain_city'
+  | 'mountains'
   | 'canyon'
   | 'volcano'
   | 'desert'
@@ -695,6 +1988,7 @@ export type FreeRoamSurfaceKind =
   | 'ramp'
   | 'asphalt'
   | 'gravel'
+  | 'crosscountry'
   | 'water'
   | 'offroad';
 
@@ -708,6 +2002,14 @@ export function freeRoamSurfaceAt(x: number, z: number): FreeRoamSurfaceKind {
     if (Math.abs(localSide) <= r.halfW + 0.5 && Math.abs(localFwd) <= r.upLen * 0.5 + 2) {
       return 'ramp';
     }
+  }
+
+  if (
+    Math.abs(x - HORIZON_DRAG_POS.x) <= HORIZON_DRAG_POS.halfWidth &&
+    z >= HORIZON_DRAG_POS.endZ &&
+    z <= HORIZON_DRAG_POS.startZ + 35
+  ) {
+    return 'dragstrip';
   }
 
   for (let i = 0; i < HORIZON_PARKING_ZONES.length; i++) {
@@ -738,7 +2040,7 @@ export function freeRoamSurfaceAt(x: number, z: number): FreeRoamSurfaceKind {
     return 'testpad';
   }
 
-  // Proving Ground apron & Drag Strip
+  // Proving Ground apron & V-Max Strip
   if (
     (x >= 505 && x <= 740 && z >= 420 && z <= 730) ||
     (Math.abs(x - HORIZON_SPEED_TRAP.x) <= 13.5 && z >= 120 && z <= 920)
@@ -748,6 +2050,7 @@ export function freeRoamSurfaceAt(x: number, z: number): FreeRoamSurfaceKind {
 
   const roads = getHorizonExtraRoads();
   let onGravel = false;
+  let onCrossCountry = false;
   for (let rIdx = 0; rIdx < roads.length; rIdx++) {
     const rd = roads[rIdx];
     if (x < rd.minX || x > rd.maxX || z < rd.minZ || z > rd.maxZ) continue;
@@ -760,7 +2063,12 @@ export function freeRoamSurfaceAt(x: number, z: number): FreeRoamSurfaceKind {
         if (rd.kind === 'asphalt') {
           const b = freeRoamBiomeAt(x, z);
           if (b === 'london') return 'london';
+          if (b === 'lublin') return 'lublin';
+          if (b === 'los_angeles') return 'los_angeles';
+          if (b === 'moscow') return 'moscow';
+          if (b === 'tokyo') return 'tokyo';
           if (b === 'arequipa') return 'arequipa';
+          if (b === 'mountain_city') return 'mountain_city';
           if (b === 'volcano') return 'volcano';
           if (Math.hypot(x - HORIZON_SANDY_SHORES_POS.x, z - HORIZON_SANDY_SHORES_POS.z) < 250) {
             return 'sandy_shores';
@@ -770,7 +2078,11 @@ export function freeRoamSurfaceAt(x: number, z: number): FreeRoamSurfaceKind {
           }
           return 'asphalt';
         }
-        onGravel = true;
+        if (rd.kind === 'crosscountry') {
+          onCrossCountry = true;
+        } else {
+          onGravel = true;
+        }
         break;
       }
     }
@@ -779,12 +2091,27 @@ export function freeRoamSurfaceAt(x: number, z: number): FreeRoamSurfaceKind {
     if (freeRoamBiomeAt(x, z) === 'canyon') return 'canyon';
     return 'gravel';
   }
+  if (onCrossCountry) {
+    return 'crosscountry';
+  }
 
   if (
     Math.hypot(x - HORIZON_LONDON_POS.x, z - HORIZON_LONDON_POS.z) <= 265 &&
     Math.abs(z - -1840) > 36
   ) {
     return 'london';
+  }
+  if (Math.hypot(x - HORIZON_LUBLIN_POS.x, z - HORIZON_LUBLIN_POS.z) <= 205) {
+    return 'lublin';
+  }
+  if (Math.hypot(x - HORIZON_LOS_ANGELES_POS.x, z - HORIZON_LOS_ANGELES_POS.z) <= 265) {
+    return 'los_angeles';
+  }
+  if (Math.hypot(x - HORIZON_MOSCOW_POS.x, z - HORIZON_MOSCOW_POS.z) <= 245) {
+    return 'moscow';
+  }
+  if (Math.hypot(x - HORIZON_TOKYO_POS.x, z - HORIZON_TOKYO_POS.z) <= 270) {
+    return 'tokyo';
   }
   if (Math.hypot(x - HORIZON_SANDY_SHORES_POS.x, z - HORIZON_SANDY_SHORES_POS.z) <= 135) {
     return 'sandy_shores';
@@ -795,16 +2122,30 @@ export function freeRoamSurfaceAt(x: number, z: number): FreeRoamSurfaceKind {
   if (Math.hypot(x - HORIZON_AREQUIPA_POS.x, z - HORIZON_AREQUIPA_POS.z) <= 145) {
     return 'arequipa';
   }
+  if (Math.hypot(x - HORIZON_MOUNTAIN_CITY_POS.x, z - HORIZON_MOUNTAIN_CITY_POS.z) <= 145) {
+    return 'mountain_city';
+  }
 
+  if (
+    Math.hypot(x - HORIZON_LAKE_POS.x, z - HORIZON_LAKE_POS.z) < HORIZON_LAKE_POS.r &&
+    freeRoamHeightAt(x, z) < -0.55
+  ) {
+    return 'lake';
+  }
   if (
     (Math.hypot(x - 245, z - -105) < 130 && freeRoamHeightAt(x, z) < -0.55) ||
     (Math.hypot(x - 2660, z - 1620) < 135 && freeRoamHeightAt(x, z) < -0.55) ||
+    (Math.hypot(x - -4260, z - 3180) < 310 && freeRoamHeightAt(x, z) < -0.55) ||
     (x > 960 && x < 2140 && Math.abs(z - -1840) < 34 && Math.abs(x - 1550) > 16)
   ) {
     return 'water';
   }
 
   const biome = freeRoamBiomeAt(x, z);
+  if (biome === 'moscow') return 'moscow';
+  if (biome === 'tokyo') return 'tokyo';
+  if (biome === 'mountain_city') return 'mountain_city';
+  if (biome === 'mountains') return 'mountains';
   if (biome === 'volcano') return 'volcano';
   if (biome === 'canyon') return 'canyon';
   if (biome === 'desert') return 'desert';
@@ -825,12 +2166,23 @@ const _mcJungle = new THREE.Color(0x235f2d);
 const _mcJungleMoss = new THREE.Color(0x3a7a34);
 const _mcLondonGreen = new THREE.Color(0x4b743c);
 const _mcLondonUrban = new THREE.Color(0x556070);
+const _mcLublinGreen = new THREE.Color(0x5d823b);
+const _mcLublinUrban = new THREE.Color(0xb87654);
+const _mcLAUrban = new THREE.Color(0xc8b89a);
+const _mcMoscowGreen = new THREE.Color(0x3d6636);
+const _mcMoscowUrban = new THREE.Color(0x9c3b32);
+const _mcTokyoUrban = new THREE.Color(0x3d495b);
 const _mcArequipaValley = new THREE.Color(0x79844c);
 const _mcArequipaWhite = new THREE.Color(0xe6dfd3);
+const _mcMountainPine = new THREE.Color(0x2e583b);
+const _mcMountainGranite = new THREE.Color(0x767c87);
+const _mcMountainSnow = new THREE.Color(0xf1f5f9);
+const _mcMountainCityStone = new THREE.Color(0x9b8c78);
 const _mcVolcanoBasalt = new THREE.Color(0x383331);
 const _mcVolcanoAsh = new THREE.Color(0x524943);
 const _mcVolcanoLava = new THREE.Color(0xff4d00);
 const _mcWaterLoch = new THREE.Color(0x165e75);
+const _mcWaterLake = new THREE.Color(0x0284c7);
 const _mcWaterLagoon = new THREE.Color(0x0d9488);
 const _mcTemp = new THREE.Color();
 
@@ -842,12 +2194,28 @@ export function freeRoamMapColorAt(
   const vy = freeRoamHeightAt(x, z);
 
   if (includeWater) {
+    const lakeD = Math.hypot(x - HORIZON_LAKE_POS.x, z - HORIZON_LAKE_POS.z);
+    if (lakeD < HORIZON_LAKE_POS.r && vy < -0.5) {
+      return [
+        Math.round(_mcWaterLake.r * 255),
+        Math.round(_mcWaterLake.g * 255),
+        Math.round(_mcWaterLake.b * 255),
+      ];
+    }
     const lochD = Math.hypot(x - 245, z - -105);
     if (lochD < 120 && vy < -0.5) {
       return [
         Math.round(_mcWaterLoch.r * 255),
         Math.round(_mcWaterLoch.g * 255),
         Math.round(_mcWaterLoch.b * 255),
+      ];
+    }
+    const laBayD = Math.hypot(x - -4260, z - 3180);
+    if (laBayD < 295 && vy < -0.5) {
+      return [
+        Math.round(_mcWaterLake.r * 255),
+        Math.round(_mcWaterLake.g * 255),
+        Math.round(_mcWaterLake.b * 255),
       ];
     }
     const lagD = Math.hypot(x - 2660, z - 1620);
@@ -867,13 +2235,24 @@ export function freeRoamMapColorAt(
     }
   }
 
-  const desertW = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - -2450, z - 1150), 920, 1780);
-  const jungleW = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - 2420, z - 1420), 860, 1720);
+  const desertW = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - -2850, z - 1250), 1250, 2380);
+  const jungleW = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - 2750, z - 1550), 1180, 2320);
   const londonW = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - HORIZON_LONDON_POS.x, z - HORIZON_LONDON_POS.z), 420, 880);
+  const lublinDist = Math.hypot(x - HORIZON_LUBLIN_POS.x, z - HORIZON_LUBLIN_POS.z);
+  const lublinW = 1 - THREE.MathUtils.smoothstep(lublinDist, 280, 520);
+  const laDist = Math.hypot(x - HORIZON_LOS_ANGELES_POS.x, z - HORIZON_LOS_ANGELES_POS.z);
+  const laW = 1 - THREE.MathUtils.smoothstep(laDist, 320, 580);
+  const moscowDist = Math.hypot(x - HORIZON_MOSCOW_POS.x, z - HORIZON_MOSCOW_POS.z);
+  const moscowW = 1 - THREE.MathUtils.smoothstep(moscowDist, 340, 620);
+  const tokyoDist = Math.hypot(x - HORIZON_TOKYO_POS.x, z - HORIZON_TOKYO_POS.z);
+  const tokyoW = 1 - THREE.MathUtils.smoothstep(tokyoDist, 350, 640);
   const volcDist = Math.hypot(x - HORIZON_VOLCANO_POS.x, z - HORIZON_VOLCANO_POS.z);
-  const volcW = 1 - THREE.MathUtils.smoothstep(volcDist, 450, 680);
+  const volcAngle = Math.atan2(z - HORIZON_VOLCANO_POS.z, x - HORIZON_VOLCANO_POS.x);
+  const volcW = 1 - THREE.MathUtils.smoothstep(volcDist, 980, 1420);
   const areqDist = Math.hypot(x - HORIZON_AREQUIPA_POS.x, z - HORIZON_AREQUIPA_POS.z);
   const areqW = 1 - THREE.MathUtils.smoothstep(areqDist, 320, 560);
+  const mtnDist = Math.hypot(x - HORIZON_MOUNTAIN_CITY_POS.x, z - HORIZON_MOUNTAIN_CITY_POS.z);
+  const mtnW = 1 - THREE.MathUtils.smoothstep(mtnDist, 540, 940);
   const can = canyonSpineMetrics(x, z);
   const canyonW =
     (1 - THREE.MathUtils.smoothstep(can.dist, 120, 210)) *
@@ -900,10 +2279,38 @@ export function freeRoamMapColorAt(
       _mcTemp.lerp(_mcLondonUrban, lonCore * 0.78);
     }
   }
+  if (lublinW > 0.01) {
+    _mcTemp.lerp(_mcLublinGreen, lublinW * 0.8);
+    if (includeWater) {
+      const lubCore = 1 - THREE.MathUtils.smoothstep(lublinDist, 155, 250);
+      _mcTemp.lerp(_mcLublinUrban, lubCore * 0.78);
+    }
+  }
+  if (moscowW > 0.01) {
+    _mcTemp.lerp(_mcMoscowGreen, moscowW * 0.84);
+    if (includeWater) {
+      const mscCore = 1 - THREE.MathUtils.smoothstep(moscowDist, 175, 295);
+      _mcTemp.lerp(_mcMoscowUrban, mscCore * 0.82);
+    }
+  }
+  if (tokyoW > 0.01) {
+    _mcTemp.lerp(_mcLondonGreen, tokyoW * 0.65);
+    if (includeWater) {
+      const tkyCore = 1 - THREE.MathUtils.smoothstep(tokyoDist, 195, 325);
+      _mcTemp.lerp(_mcTokyoUrban, tkyCore * 0.88);
+    }
+  }
   if (desertW > 0.01) {
     _mcTemp.lerp(_mcSand, desertW);
     if (vy > 8.5) {
       _mcTemp.lerp(_mcRedRock, desertW * THREE.MathUtils.clamp((vy - 8.5) / 12.0, 0, 0.92));
+    }
+  }
+  if (laW > 0.01) {
+    _mcTemp.lerp(_mcSand, laW * 0.65);
+    if (includeWater) {
+      const laCore = 1 - THREE.MathUtils.smoothstep(laDist, 185, 310);
+      _mcTemp.lerp(_mcLAUrban, laCore * 0.88);
     }
   }
   if (canyonW > 0.01) {
@@ -919,19 +2326,41 @@ export function freeRoamMapColorAt(
       _mcTemp.lerp(_mcArequipaWhite, whiteCityMask * 0.92);
     }
   }
+  if (mtnW > 0.01) {
+    _mcTemp.lerp(_mcMountainPine, mtnW * 0.92);
+    if (vy > 48.0) {
+      const rockBlend = THREE.MathUtils.clamp((vy - 48.0) / 36.0, 0, 1);
+      _mcTemp.lerp(_mcMountainGranite, mtnW * rockBlend * 0.94);
+    }
+    if (vy > 118.0) {
+      const snowBlend = THREE.MathUtils.clamp((vy - 118.0) / 34.0, 0, 1);
+      _mcTemp.lerp(_mcMountainSnow, mtnW * snowBlend * 0.96);
+    }
+    if (includeWater && mtnDist < 190) {
+      const mtnCityMask = 1 - THREE.MathUtils.smoothstep(mtnDist, 105, 185);
+      _mcTemp.lerp(_mcMountainCityStone, mtnCityMask * 0.85);
+    }
+  }
   if (jungleW > 0.01) {
     _mcTemp.lerp(_mcJungle, jungleW);
     _mcTemp.lerp(_mcJungleMoss, jungleW * autumnMask * 0.48);
   }
   if (volcW > 0.01) {
-    _mcTemp.lerp(_mcVolcanoBasalt, volcW * 0.95);
-    _mcTemp.lerp(_mcVolcanoAsh, volcW * autumnMask * 0.42);
-    if (volcDist < 142 && includeWater) {
-      const lavaGlow = 1 - THREE.MathUtils.smoothstep(volcDist, 65, 138);
+    _mcTemp.lerp(_mcVolcanoBasalt, volcW * 0.96);
+    _mcTemp.lerp(_mcVolcanoAsh, volcW * autumnMask * 0.44);
+    if (volcDist < 265 && includeWater) {
+      const lavaGlow = 1 - THREE.MathUtils.smoothstep(volcDist, 140, 260);
       _mcTemp.lerp(_mcVolcanoLava, lavaGlow);
     }
+    const lavaVeinWave = Math.sin(volcAngle * 5 + Math.sin(volcDist * 0.014) * 1.4);
+    if (volcDist >= 260 && volcDist < 1120 && lavaVeinWave > 0.945 && includeWater) {
+      const veinFade =
+        (1 - THREE.MathUtils.smoothstep(volcDist, 760, 1120)) *
+        THREE.MathUtils.smoothstep(lavaVeinWave, 0.945, 0.99);
+      _mcTemp.lerp(_mcVolcanoLava, veinFade * 0.95);
+    }
   }
-  if (vy > 19.0 && desertW < 0.3 && volcW < 0.25 && canyonW < 0.25) {
+  if (vy > 19.0 && desertW < 0.3 && volcW < 0.25 && canyonW < 0.25 && mtnW < 0.25) {
     _mcTemp.lerp(_mcCrag, THREE.MathUtils.clamp((vy - 19.0) / 16.0, 0, 0.75));
   }
 
@@ -1476,6 +2905,218 @@ function createRallyGravelTexture(maxAnisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
+function createCrossCountryTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#6c5234';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Grassy/mossy center median strip typical of cross-country dirt trails
+  ctx.fillStyle = 'rgba(72, 96, 44, 0.36)';
+  ctx.fillRect(204, 0, 104, 512);
+
+  // Two dark muddy tire ruts
+  ctx.fillStyle = 'rgba(42, 29, 17, 0.46)';
+  ctx.fillRect(98, 0, 86, 512);
+  ctx.fillRect(328, 0, 86, 512);
+
+  // Soft blended trail borders
+  const edgeGrad = ctx.createLinearGradient(0, 0, 512, 0);
+  edgeGrad.addColorStop(0, 'rgba(65, 84, 40, 0.62)');
+  edgeGrad.addColorStop(0.14, 'rgba(108, 82, 52, 0)');
+  edgeGrad.addColorStop(0.86, 'rgba(108, 82, 52, 0)');
+  edgeGrad.addColorStop(1, 'rgba(65, 84, 40, 0.62)');
+  ctx.fillStyle = edgeGrad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 20000; i++) {
+    const r = Math.random();
+    if (r < 0.38) {
+      const shade = 52 + Math.floor(Math.random() * 28);
+      ctx.fillStyle = `rgb(${shade + 20},${shade + 6},${shade - 10})`;
+    } else if (r < 0.72) {
+      const shade = 92 + Math.floor(Math.random() * 36);
+      ctx.fillStyle = `rgb(${shade + 16},${shade + 2},${shade - 18})`;
+    } else {
+      ctx.fillStyle = 'rgba(84, 114, 52, 0.48)';
+    }
+    const sz = Math.random() > 0.8 ? 3 : 2;
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, sz, sz);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+function buildRoadDeckAndBermGeos(
+  samples: TrackSample[],
+  halfWidth: number,
+  deckLift: number,
+  uvRepeat: number,
+  closed: boolean
+): { deckGeo: THREE.BufferGeometry; bermGeo: THREE.BufferGeometry } {
+  const count = samples.length;
+  const steps = closed ? count : count - 1;
+
+  // 1. Road Deck Geometry
+  const dPos = new Float32Array((steps + 1) * 2 * 3);
+  const dNorm = new Float32Array((steps + 1) * 2 * 3);
+  const dUv = new Float32Array((steps + 1) * 2 * 2);
+  const dIdx: number[] = [];
+
+  // 2. Left & Right Embankment Skirts anchored deep (-2.65m) into graded terrain
+  const shoulderW = 4.8;
+  const bPos = new Float32Array((steps + 1) * 4 * 3);
+  const bNorm = new Float32Array((steps + 1) * 4 * 3);
+  const bUv = new Float32Array((steps + 1) * 4 * 2);
+  const bIdx: number[] = [];
+
+  const leftEdge = new THREE.Vector3();
+  const rightEdge = new THREE.Vector3();
+  const leftOuter = new THREE.Vector3();
+  const rightOuter = new THREE.Vector3();
+
+  for (let i = 0; i <= steps; i++) {
+    const s = closed ? samples[i % count] : samples[Math.min(i, count - 1)];
+    leftEdge.copy(s.pos).addScaledVector(s.normal, halfWidth);
+    rightEdge.copy(s.pos).addScaledVector(s.normal, -halfWidth);
+    leftOuter.copy(s.pos).addScaledVector(s.normal, halfWidth + shoulderW);
+    rightOuter.copy(s.pos).addScaledVector(s.normal, -(halfWidth + shoulderW));
+
+    const vCoord = (i / Math.max(1, steps)) * uvRepeat;
+    const di = i * 2;
+    dPos[di * 3] = leftEdge.x;
+    dPos[di * 3 + 1] = s.pos.y + deckLift;
+    dPos[di * 3 + 2] = leftEdge.z;
+    dPos[(di + 1) * 3] = rightEdge.x;
+    dPos[(di + 1) * 3 + 1] = s.pos.y + deckLift;
+    dPos[(di + 1) * 3 + 2] = rightEdge.z;
+
+    dNorm[di * 3 + 1] = 1;
+    dNorm[(di + 1) * 3 + 1] = 1;
+    dUv[di * 2] = 0;
+    dUv[di * 2 + 1] = vCoord;
+    dUv[(di + 1) * 2] = 1;
+    dUv[(di + 1) * 2 + 1] = vCoord;
+
+    const bi = i * 4;
+    // Left shoulder: outer (-2.65) -> inner (deckLift - 0.01)
+    bPos[bi * 3] = leftOuter.x;
+    bPos[bi * 3 + 1] = s.pos.y - 2.65;
+    bPos[bi * 3 + 2] = leftOuter.z;
+    bPos[(bi + 1) * 3] = leftEdge.x;
+    bPos[(bi + 1) * 3 + 1] = s.pos.y + deckLift - 0.01;
+    bPos[(bi + 1) * 3 + 2] = leftEdge.z;
+    // Right shoulder: inner (deckLift - 0.01) -> outer (-2.65)
+    bPos[(bi + 2) * 3] = rightEdge.x;
+    bPos[(bi + 2) * 3 + 1] = s.pos.y + deckLift - 0.01;
+    bPos[(bi + 2) * 3 + 2] = rightEdge.z;
+    bPos[(bi + 3) * 3] = rightOuter.x;
+    bPos[(bi + 3) * 3 + 1] = s.pos.y - 2.65;
+    bPos[(bi + 3) * 3 + 2] = rightOuter.z;
+
+    for (let k = 0; k < 4; k++) {
+      bNorm[(bi + k) * 3 + 1] = 1;
+      bUv[(bi + k) * 2] = k % 2;
+      bUv[(bi + k) * 2 + 1] = vCoord;
+    }
+
+    if (i < steps) {
+      const a = i * 2;
+      const b = i * 2 + 1;
+      const c = (i + 1) * 2;
+      const d = (i + 1) * 2 + 1;
+      dIdx.push(a, b, c, b, d, c);
+
+      const la = i * 4;
+      const lb = i * 4 + 1;
+      const lc = (i + 1) * 4;
+      const ld = (i + 1) * 4 + 1;
+      bIdx.push(la, lb, lc, lb, ld, lc);
+
+      const ra = i * 4 + 2;
+      const rb = i * 4 + 3;
+      const rc = (i + 1) * 4 + 2;
+      const rd = (i + 1) * 4 + 3;
+      bIdx.push(ra, rb, rc, rb, rd, rc);
+    }
+  }
+
+  const deckGeo = new THREE.BufferGeometry();
+  deckGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
+  deckGeo.setAttribute('normal', new THREE.BufferAttribute(dNorm, 3));
+  deckGeo.setAttribute('uv', new THREE.BufferAttribute(dUv, 2));
+  deckGeo.setIndex(dIdx);
+  deckGeo.computeVertexNormals();
+
+  const bermGeo = new THREE.BufferGeometry();
+  bermGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+  bermGeo.setAttribute('normal', new THREE.BufferAttribute(bNorm, 3));
+  bermGeo.setAttribute('uv', new THREE.BufferAttribute(bUv, 2));
+  bermGeo.setIndex(bIdx);
+  bermGeo.computeVertexNormals();
+
+  return { deckGeo, bermGeo };
+}
+
+function mergeBufferGeometries(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  let totalVerts = 0;
+  let totalIndices = 0;
+  for (let i = 0; i < geos.length; i++) {
+    const g = geos[i];
+    totalVerts += g.attributes.position.count;
+    totalIndices += g.index ? g.index.count : g.attributes.position.count;
+  }
+
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const uvs = new Float32Array(totalVerts * 2);
+  const indices = new Uint32Array(totalIndices);
+
+  let vOffset = 0;
+  let iOffset = 0;
+  for (let i = 0; i < geos.length; i++) {
+    const g = geos[i];
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const norm = g.attributes.normal as THREE.BufferAttribute;
+    const uv = g.attributes.uv as THREE.BufferAttribute;
+    const count = pos.count;
+
+    positions.set(pos.array as Float32Array, vOffset * 3);
+    if (norm) normals.set(norm.array as Float32Array, vOffset * 3);
+    if (uv) uvs.set(uv.array as Float32Array, vOffset * 2);
+
+    if (g.index) {
+      const idxArr = g.index.array;
+      for (let k = 0; k < idxArr.length; k++) {
+        indices[iOffset + k] = idxArr[k] + vOffset;
+      }
+      iOffset += idxArr.length;
+    } else {
+      for (let k = 0; k < count; k++) {
+        indices[iOffset + k] = vOffset + k;
+      }
+      iOffset += count;
+    }
+
+    vOffset += count;
+    g.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  merged.setIndex(new THREE.BufferAttribute(indices, 1));
+  return merged;
+}
+
 function createRallyJumpSignTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
@@ -1745,7 +3386,11 @@ export function buildTrackScene(
   }
 
   if (isHorizon) {
+    const mainPts = getHorizonMainRingPoints();
     for (let i = 0; i < TRACK_SAMPLES; i++) {
+      if (i < mainPts.length) {
+        samples[i].pos.copy(mainPts[i]);
+      }
       samples[i].pos.y = freeRoamHeightAt(samples[i].pos.x, samples[i].pos.z);
     }
     const flatTangent = new THREE.Vector3();
@@ -1833,7 +3478,7 @@ export function buildTrackScene(
     if (s.pos.z > maxZ) maxZ = s.pos.z;
   });
 
-  const groundSize = isForest ? 8400 : isHorizon ? 12800 : isHighway ? 3600 : 2600;
+  const groundSize = isForest ? 8400 : isHorizon ? 15600 : isHighway ? 3600 : 2600;
   const groundTex = isHighway
     ? createUrbanBayTexture(maxAnisotropy)
     : isHorizon
@@ -1847,8 +3492,8 @@ export function buildTrackScene(
   textures.push(groundTex);
 
   if (isHorizon) {
-    // Displaced multi-biome ultra-mega terrain: Highlands + London + Desert/Canyon + Jungle + Volcano + Arequipa
-    const groundGeo = new THREE.PlaneGeometry(groundSize, groundSize, 320, 320);
+    // High-resolution displaced multi-biome terrain (~15.6 km, 540x540 grid with graded subgrade depression under roads)
+    const groundGeo = new THREE.PlaneGeometry(groundSize, groundSize, 540, 540);
     groundGeo.rotateX(-Math.PI / 2);
     const posAttr = groundGeo.attributes.position as THREE.BufferAttribute;
     const colors = new Float32Array(posAttr.count * 3);
@@ -1856,7 +3501,7 @@ export function buildTrackScene(
     for (let i = 0; i < posAttr.count; i++) {
       const vx = posAttr.getX(i);
       const vz = posAttr.getZ(i);
-      const vy = freeRoamHeightAt(vx, vz);
+      const vy = freeRoamTerrainMeshHeightAt(vx, vz);
       posAttr.setY(i, vy);
       const [r, g, b] = freeRoamMapColorAt(vx, vz, false);
       colors[i * 3] = r / 255;
@@ -1900,17 +3545,26 @@ export function buildTrackScene(
   const mid = new THREE.Vector3();
 
   let secondaryPoints: { x: number; z: number }[] | undefined;
-  const extraPaths: { kind: 'asphalt' | 'gravel'; points: { x: number; z: number }[] }[] = [];
+  const extraPaths: { kind: 'asphalt' | 'gravel' | 'crosscountry'; points: { x: number; z: number }[] }[] = [];
   const minimapRamps: { x: number; z: number }[] = [];
   const spinAnimTargets: { obj: THREE.Object3D; axis: 'x' | 'y' | 'z'; speed: number }[] = [];
   const cloudDriftTargets: { mesh: THREE.Object3D; minX: number; maxX: number; speed: number }[] = [];
   const ashDriftTargets: { mesh: THREE.Object3D; baseY: number; maxY: number; speed: number; phase: number }[] = [];
+  const dragTreeLamps: { amber: THREE.Mesh[]; green: THREE.Mesh[]; timer: number } = {
+    amber: [],
+    green: [],
+    timer: 0,
+  };
+  const colliders = isHorizon ? new WorldColliderIndex() : undefined;
 
   if (isHorizon) {
-    // Forza Horizon 4 Britain XL: Main Ring + Interconnected Asphalt Streets + Highland Gravel Network + 5 Ramps + Strefa Testów
+    // Forza Horizon Ultra Mega: Merged 3D Road Decks & Solid Embankments (Asphalt, Rally Gravel & Cross-Country)
     const horizonRoadTex = createHorizonRoadTexture(maxAnisotropy);
     const horizonRoughTex = createAsphaltRoughnessTexture(false, maxAnisotropy);
-    textures.push(horizonRoadTex, horizonRoughTex);
+    const dirtRoadTex = createRallyGravelTexture(maxAnisotropy);
+    const crossCountryTex = createCrossCountryTexture(maxAnisotropy);
+    const shoulderTex = createGravelShoulderTexture(maxAnisotropy);
+    textures.push(horizonRoadTex, horizonRoughTex, dirtRoadTex, crossCountryTex, shoulderTex);
 
     const horizonRoadMat = new THREE.MeshStandardMaterial({
       map: horizonRoadTex,
@@ -1921,13 +3575,6 @@ export function buildTrackScene(
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    materials.push(horizonRoadMat);
-    const roadMesh = buildRibbonMesh(samples, 0, def.roadHalfWidth, 0.06, 290, horizonRoadMat, true);
-    geometries.push(roadMesh.geometry);
-    group.add(roadMesh);
-
-    const dirtRoadTex = createRallyGravelTexture(maxAnisotropy);
-    textures.push(dirtRoadTex);
     const dirtRoadMat = new THREE.MeshStandardMaterial({
       map: dirtRoadTex,
       roughness: 0.94,
@@ -1936,16 +3583,41 @@ export function buildTrackScene(
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    materials.push(dirtRoadMat);
+    const crossCountryMat = new THREE.MeshStandardMaterial({
+      map: crossCountryTex,
+      roughness: 0.96,
+      metalness: 0.01,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const gravelShoulderMat = new THREE.MeshStandardMaterial({
+      map: shoulderTex,
+      roughness: 0.95,
+      metalness: 0.01,
+    });
+    materials.push(horizonRoadMat, dirtRoadMat, crossCountryMat, gravelShoulderMat);
 
-    // Build all shared extra asphalt & gravel roads from HORIZON extra network
+    const asphaltDeckGeos: THREE.BufferGeometry[] = [];
+    const gravelDeckGeos: THREE.BufferGeometry[] = [];
+    const ccDeckGeos: THREE.BufferGeometry[] = [];
+    const bermGeos: THREE.BufferGeometry[] = [];
+
+    // Main Ring Road + 3D Embankments
+    const mainParts = buildRoadDeckAndBermGeos(samples, def.roadHalfWidth, 0.075, 290, true);
+    asphaltDeckGeos.push(mainParts.deckGeo);
+    bermGeos.push(mainParts.bermGeo);
+
+    // Build all shared extra asphalt, rally gravel & cross-country roads with smooth 3D embankments
     const extraRoads = getHorizonExtraRoads();
     extraRoads.forEach((rd) => {
       const roadSamples: TrackSample[] = [];
       const count = rd.points.length;
+      let roadLen = 0;
       for (let i = 0; i < count; i++) {
         const p = rd.points[i].clone();
         p.y = freeRoamHeightAt(p.x, p.z);
+        if (i > 0) roadLen += p.distanceTo(roadSamples[i - 1].pos);
         roadSamples.push({
           t: i / (count - 1),
           pos: p,
@@ -1961,17 +3633,14 @@ export function buildTrackScene(
         flatR.set(roadSamples[i].tangent.x, 0, roadSamples[i].tangent.z).normalize();
         roadSamples[i].normal.crossVectors(up, flatR).normalize();
       }
-      const rMesh = buildRibbonMesh(
-        roadSamples,
-        0,
-        rd.halfWidth,
-        rd.kind === 'asphalt' ? 0.052 : 0.044,
-        rd.kind === 'asphalt' ? 95 : 80,
-        rd.kind === 'asphalt' ? horizonRoadMat : dirtRoadMat,
-        false
-      );
-      geometries.push(rMesh.geometry);
-      group.add(rMesh);
+
+      const uvRep = Math.max(20, Math.round(roadLen / 18));
+      const deckLift = rd.kind === 'asphalt' ? 0.068 : rd.kind === 'gravel' ? 0.056 : 0.048;
+      const parts = buildRoadDeckAndBermGeos(roadSamples, rd.halfWidth, deckLift, uvRep, false);
+      if (rd.kind === 'asphalt') asphaltDeckGeos.push(parts.deckGeo);
+      else if (rd.kind === 'gravel') gravelDeckGeos.push(parts.deckGeo);
+      else ccDeckGeos.push(parts.deckGeo);
+      bermGeos.push(parts.bermGeo);
 
       const sampledPts = roadSamples
         .filter((_, idx) => idx % 4 === 0 || idx === count - 1)
@@ -1981,6 +3650,35 @@ export function buildTrackScene(
         secondaryPoints = sampledPts;
       }
     });
+
+    if (bermGeos.length > 0) {
+      const mergedBermsGeo = mergeBufferGeometries(bermGeos);
+      geometries.push(mergedBermsGeo);
+      const bermMesh = new THREE.Mesh(mergedBermsGeo, gravelShoulderMat);
+      bermMesh.receiveShadow = true;
+      group.add(bermMesh);
+    }
+    if (asphaltDeckGeos.length > 0) {
+      const mergedAsphaltGeo = mergeBufferGeometries(asphaltDeckGeos);
+      geometries.push(mergedAsphaltGeo);
+      const asphaltMesh = new THREE.Mesh(mergedAsphaltGeo, horizonRoadMat);
+      asphaltMesh.receiveShadow = true;
+      group.add(asphaltMesh);
+    }
+    if (gravelDeckGeos.length > 0) {
+      const mergedGravelGeo = mergeBufferGeometries(gravelDeckGeos);
+      geometries.push(mergedGravelGeo);
+      const gravelMesh = new THREE.Mesh(mergedGravelGeo, dirtRoadMat);
+      gravelMesh.receiveShadow = true;
+      group.add(gravelMesh);
+    }
+    if (ccDeckGeos.length > 0) {
+      const mergedCcGeo = mergeBufferGeometries(ccDeckGeos);
+      geometries.push(mergedCcGeo);
+      const ccMesh = new THREE.Mesh(mergedCcGeo, crossCountryMat);
+      ccMesh.receiveShadow = true;
+      group.add(ccMesh);
+    }
 
     // Horizon Festival Britain Hub Plaza
     const plazaGeo = new THREE.CircleGeometry(66, 40);
@@ -2550,7 +4248,15 @@ export function buildTrackScene(
       if (Math.hypot(bx - HORIZON_HUB_POS.x, bz - HORIZON_HUB_POS.z) < 76) return false;
       if (bx >= 490 && bx <= 765 && bz >= 400 && bz <= 755) return false;
       if (Math.abs(bx - HORIZON_SPEED_TRAP.x) < 28 && bz >= 100 && bz <= 945) return false;
+      if (
+        Math.abs(bx - HORIZON_DRAG_POS.x) < 42 &&
+        bz >= HORIZON_DRAG_POS.endZ - 35 &&
+        bz <= HORIZON_DRAG_POS.startZ + 75
+      ) {
+        return false;
+      }
       if (Math.hypot(bx - 245, bz - -105) < 130) return false;
+      if (Math.hypot(bx - HORIZON_LAKE_POS.x, bz - HORIZON_LAKE_POS.z) < HORIZON_LAKE_POS.r + 12) return false;
       for (let i = 0; i < HORIZON_PARKING_ZONES.length; i++) {
         const p = HORIZON_PARKING_ZONES[i];
         if (Math.abs(bx - p.x) < p.w * 0.5 + 10 && Math.abs(bz - p.z) < p.d * 0.5 + 10) return false;
@@ -3197,9 +4903,9 @@ export function buildTrackScene(
     // Instanced Jungle Palms & Dense Rainforest Canopy Trees
     const palmSpots: { x: number; y: number; z: number; s: number }[] = [];
     const jungleCanopySpots: { x: number; y: number; z: number; s: number; tint: THREE.Color }[] = [];
-    for (let i = 0; i < 950; i++) {
-      const rx = 1200 + Math.random() * 2550;
-      const rz = 250 + Math.random() * 2350;
+    for (let i = 0; i < 1200; i++) {
+      const rx = 1200 + Math.random() * 3400;
+      const rz = -1400 + Math.random() * 4400;
       if (freeRoamBiomeAt(rx, rz) !== 'jungle') continue;
       if (!isClearForBuilding(rx, rz, 8.2)) continue;
       if (Math.hypot(rx - HORIZON_DZBENIN_POS.x, rz - HORIZON_DZBENIN_POS.z) < 120) continue;
@@ -3236,6 +4942,7 @@ export function buildTrackScene(
         dummy.position.set(p.x, p.y + 9.2 * p.s, p.z);
         dummy.updateMatrix();
         pCrowns.setMatrixAt(idx, dummy.matrix);
+        colliders?.registerCircle(p.x, p.z, 0.52 * p.s, p.y, p.y + 10 * p.s);
       });
       pTrunks.computeBoundingSphere();
       pCrowns.computeBoundingSphere();
@@ -3261,6 +4968,7 @@ export function buildTrackScene(
         dummy.updateMatrix();
         jCanopies.setMatrixAt(idx, dummy.matrix);
         jCanopies.setColorAt(idx, jc.tint);
+        colliders?.registerCircle(jc.x, jc.z, 0.75 * jc.s, jc.y, jc.y + 10 * jc.s);
       });
       jCanopies.castShadow = true;
       jTrunks.computeBoundingSphere();
@@ -3268,11 +4976,11 @@ export function buildTrackScene(
       group.add(jTrunks, jCanopies);
     }
 
-    // ==================== 4. VOLCANO ("WULKAN KALDERA") NW BIOME ====================
+    // ==================== 4. MEGA VOLCANO ("WULKAN KALDERA") NW BIOME ====================
     const magmaMat = new THREE.MeshStandardMaterial({
       color: 0xff4500,
       emissive: 0xff5500,
-      emissiveIntensity: 2.35,
+      emissiveIntensity: 2.55,
       roughness: 0.35,
     });
     const basaltRockMat = new THREE.MeshStandardMaterial({
@@ -3283,55 +4991,90 @@ export function buildTrackScene(
     const volcanicAshMat = new THREE.MeshStandardMaterial({
       color: 0x4b4644,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.56,
       roughness: 0.98,
     });
     materials.push(magmaMat, basaltRockMat, volcanicAshMat);
 
-    // Molten Lava Lake inside Caldera Crater
-    const lavaGeo = new THREE.CircleGeometry(118, 36);
+    // Colossal Molten Lava Lake inside Caldera Crater
+    const lavaGeo = new THREE.CircleGeometry(245, 48);
     lavaGeo.rotateX(-Math.PI / 2);
     geometries.push(lavaGeo);
+    const craterFloorY = freeRoamHeightAt(HORIZON_VOLCANO_POS.x, HORIZON_VOLCANO_POS.z);
     const lavaPool = new THREE.Mesh(lavaGeo, magmaMat);
-    lavaPool.position.set(HORIZON_VOLCANO_POS.x, 56.5, HORIZON_VOLCANO_POS.z);
+    lavaPool.position.set(HORIZON_VOLCANO_POS.x, craterFloorY + 12, HORIZON_VOLCANO_POS.z);
     group.add(lavaPool);
 
-    // Volcanic Basalt Spires around Crater Rim
-    const spireGeo = new THREE.ConeGeometry(8.5, 22, 6);
+    // Glowing Lava Magma Streams cascading down the Mega Volcano ridges
+    [0.25, 1.55, 2.85, 4.15, 5.4].forEach((baseAng) => {
+      const flowSamples: TrackSample[] = [];
+      const steps = 28;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const r = 285 + u * 840;
+        const a = baseAng + Math.sin(u * Math.PI * 2.2) * 0.14;
+        const fx = HORIZON_VOLCANO_POS.x + Math.cos(a) * r;
+        const fz = HORIZON_VOLCANO_POS.z + Math.sin(a) * r;
+        const fy = freeRoamHeightAt(fx, fz);
+        flowSamples.push({
+          t: u,
+          pos: new THREE.Vector3(fx, fy, fz),
+          tangent: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)),
+          normal: new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)),
+        });
+      }
+      for (let i = 0; i < flowSamples.length; i++) {
+        const prev = flowSamples[Math.max(0, i - 1)].pos;
+        const next = flowSamples[Math.min(flowSamples.length - 1, i + 1)].pos;
+        flowSamples[i].tangent.subVectors(next, prev).normalize();
+        const fFlat = new THREE.Vector3(flowSamples[i].tangent.x, 0, flowSamples[i].tangent.z).normalize();
+        flowSamples[i].normal.crossVectors(up, fFlat).normalize();
+      }
+      const streamMesh = buildRibbonMesh(flowSamples, 0, 9.5, 0.55, 16, magmaMat, false);
+      geometries.push(streamMesh.geometry);
+      group.add(streamMesh);
+    });
+
+    // Towering Volcanic Basalt Spires around Crater Rim
+    const spireGeo = new THREE.ConeGeometry(13.5, 38, 6);
     geometries.push(spireGeo);
-    const volcSpires = new THREE.InstancedMesh(spireGeo, basaltRockMat, 22);
-    for (let s = 0; s < 22; s++) {
-      const ang = (s / 22) * Math.PI * 2;
-      const rad = 166 + (s % 3) * 14;
+    const volcSpires = new THREE.InstancedMesh(spireGeo, basaltRockMat, 30);
+    for (let s = 0; s < 30; s++) {
+      const ang = (s / 30) * Math.PI * 2;
+      const rad = 308 + (s % 3) * 18;
       const vx = HORIZON_VOLCANO_POS.x + Math.cos(ang) * rad;
       const vz = HORIZON_VOLCANO_POS.z + Math.sin(ang) * rad;
-      dummy.position.set(vx, freeRoamHeightAt(vx, vz) + 6, vz);
+      const vy = freeRoamHeightAt(vx, vz);
+      const scXZ = 0.85 + (s % 3) * 0.35;
+      const scY = 0.75 + (s % 4) * 0.28;
+      dummy.position.set(vx, vy + 12 * scY, vz);
       dummy.rotation.set(0, s * 0.7, (s % 2 === 0 ? 1 : -1) * 0.14);
-      dummy.scale.set(0.8 + (s % 3) * 0.3, 0.7 + (s % 4) * 0.25, 0.8 + (s % 2) * 0.3);
+      dummy.scale.set(scXZ, scY, scXZ);
       dummy.updateMatrix();
       volcSpires.setMatrixAt(s, dummy.matrix);
+      colliders?.registerCircle(vx, vz, 11 * scXZ, vy - 5, vy + 38 * scY);
     }
     volcSpires.computeBoundingSphere();
     group.add(volcSpires);
 
-    // Rising Volcanic Ash & Ember Plume Clouds above Caldera
-    const ashPuffGeo = new THREE.DodecahedronGeometry(22, 1);
+    // Colossal Rising Volcanic Ash & Ember Plume Clouds above Caldera
+    const ashPuffGeo = new THREE.DodecahedronGeometry(38, 1);
     geometries.push(ashPuffGeo);
-    for (let p = 0; p < 12; p++) {
+    for (let p = 0; p < 16; p++) {
       const ash = new THREE.Mesh(ashPuffGeo, volcanicAshMat);
-      const startY = 85 + (p / 12) * 170;
+      const startY = 195 + (p / 16) * 320;
       ash.position.set(
-        HORIZON_VOLCANO_POS.x + (Math.random() - 0.5) * 65,
+        HORIZON_VOLCANO_POS.x + (Math.random() - 0.5) * 140,
         startY,
-        HORIZON_VOLCANO_POS.z + (Math.random() - 0.5) * 65
+        HORIZON_VOLCANO_POS.z + (Math.random() - 0.5) * 140
       );
-      ash.scale.set(1.2 + Math.random() * 0.9, 0.7 + Math.random() * 0.4, 1.2 + Math.random() * 0.9);
+      ash.scale.set(1.3 + Math.random() * 1.1, 0.75 + Math.random() * 0.5, 1.3 + Math.random() * 1.1);
       group.add(ash);
       ashDriftTargets.push({
         mesh: ash,
-        baseY: 75,
-        maxY: 270,
-        speed: 14 + (p % 4) * 3.5,
+        baseY: 185,
+        maxY: 540,
+        speed: 18 + (p % 4) * 4.5,
         phase: p * 0.85,
       });
     }
@@ -3464,6 +5207,1271 @@ export function buildTrackScene(
       group.add(hg);
     });
 
+    // ==================== 6b. WIELKIE JEZIORO HORIZON & CENTRAL ISLAND ====================
+    const greatLakeGeo = new THREE.CircleGeometry(HORIZON_LAKE_POS.r, 80);
+    greatLakeGeo.rotateX(-Math.PI / 2);
+    const greatLakeMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      roughness: 0.09,
+      metalness: 0.78,
+      envMapIntensity: 1.0,
+    });
+    geometries.push(greatLakeGeo);
+    materials.push(greatLakeMat);
+    const greatLakeMesh = new THREE.Mesh(greatLakeGeo, greatLakeMat);
+    greatLakeMesh.position.set(HORIZON_LAKE_POS.x, -0.75, HORIZON_LAKE_POS.z);
+    group.add(greatLakeMesh);
+
+    // Twin Causeway Bridge railings linking West & East shores to Central Island
+    const causewayRailGeo = new THREE.BoxGeometry(440, 0.65, 0.45);
+    geometries.push(causewayRailGeo);
+    [-305, 305].forEach((spanOffsetX) => {
+      [-6.8, 6.8].forEach((rzOff) => {
+        const rail = new THREE.Mesh(causewayRailGeo, stoneMat);
+        rail.position.set(HORIZON_LAKE_POS.x + spanOffsetX, 0.35, HORIZON_LAKE_POS.z + rzOff);
+        group.add(rail);
+        colliders?.registerBox(HORIZON_LAKE_POS.x + spanOffsetX, HORIZON_LAKE_POS.z + rzOff, 220, 0.4, 0, -2, 3);
+      });
+    });
+
+    // Shore rocks & lakefront boulders
+    const lakeRocks = new THREE.InstancedMesh(shoreBoulderGeo, shoreBoulderMat, 76);
+    for (let i = 0; i < 76; i++) {
+      const ang = (i / 76) * Math.PI * 2;
+      const rad = HORIZON_LAKE_POS.r - 14 + (i % 4) * 6.5;
+      const rx = HORIZON_LAKE_POS.x + Math.cos(ang) * rad;
+      const rz = HORIZON_LAKE_POS.z + Math.sin(ang) * rad;
+      dummy.position.set(rx, freeRoamHeightAt(rx, rz) + 0.15, rz);
+      dummy.rotation.set(i * 0.3, i * 0.8, 0);
+      dummy.scale.set(1.5 + (i % 3) * 0.45, 0.75, 1.3);
+      dummy.updateMatrix();
+      lakeRocks.setMatrixAt(i, dummy.matrix);
+    }
+    lakeRocks.computeBoundingSphere();
+    group.add(lakeRocks);
+
+    // ==================== 6c. MIASTO LUBLIN (EAST HIGHLANDS) ====================
+    const lubBaseY = freeRoamHeightAt(HORIZON_LUBLIN_POS.x, HORIZON_LUBLIN_POS.z);
+    const lubLimeMat = new THREE.MeshStandardMaterial({ color: 0xefe7d6, roughness: 0.82 });
+    const lubBrickMat = new THREE.MeshStandardMaterial({ color: 0x9c452d, roughness: 0.86 });
+    const lubCopperMat = new THREE.MeshStandardMaterial({ color: 0x2f6b5a, roughness: 0.42, metalness: 0.35 });
+    materials.push(lubLimeMat, lubBrickMat, lubCopperMat);
+
+    // Stare Miasto cobblestone square
+    const lubPlazaGeo = new THREE.PlaneGeometry(250, 250);
+    lubPlazaGeo.rotateX(-Math.PI / 2);
+    geometries.push(lubPlazaGeo);
+    const lubPlaza = new THREE.Mesh(lubPlazaGeo, cobbleMat);
+    lubPlaza.position.set(HORIZON_LUBLIN_POS.x, lubBaseY + 0.032, HORIZON_LUBLIN_POS.z);
+    lubPlaza.receiveShadow = true;
+    group.add(lubPlaza);
+
+    // Zamek Lubelski & Romanesque Round Brick Donżon Tower
+    const lubCastleGrp = new THREE.Group();
+    lubCastleGrp.position.set(HORIZON_LUBLIN_POS.x + 88, lubBaseY, HORIZON_LUBLIN_POS.z - 52);
+    const lubWingGeo = new THREE.BoxGeometry(44, 15, 16);
+    const lubDonjonGeo = new THREE.CylinderGeometry(6.8, 7.2, 29, 16);
+    const lubDonjonTopGeo = new THREE.ConeGeometry(7.6, 5.5, 16);
+    geometries.push(lubWingGeo, lubDonjonGeo, lubDonjonTopGeo);
+    const lubWing1 = new THREE.Mesh(lubWingGeo, lubLimeMat);
+    lubWing1.position.set(0, 7.5, -14);
+    lubWing1.castShadow = true;
+    const lubWing2 = new THREE.Mesh(lubWingGeo, lubLimeMat);
+    lubWing2.position.set(16, 7.5, 4);
+    lubWing2.rotation.y = Math.PI / 2;
+    lubWing2.castShadow = true;
+    const lubDonjon = new THREE.Mesh(lubDonjonGeo, lubBrickMat);
+    lubDonjon.position.set(-16, 14.5, 6);
+    lubDonjon.castShadow = true;
+    const lubDonjonRoof = new THREE.Mesh(lubDonjonTopGeo, darkSlateMat);
+    lubDonjonRoof.position.set(-16, 31.5, 6);
+    lubCastleGrp.add(lubWing1, lubWing2, lubDonjon, lubDonjonRoof);
+    group.add(lubCastleGrp);
+
+    // Brama Krakowska (Iconic Lublin Gatehouse Arch — drivable!)
+    const lubGateGrp = new THREE.Group();
+    lubGateGrp.position.set(HORIZON_LUBLIN_POS.x - 56, lubBaseY, HORIZON_LUBLIN_POS.z);
+    const lubGatePierGeo = new THREE.BoxGeometry(7.2, 16, 9.5);
+    const lubGateTopGeo = new THREE.BoxGeometry(10, 12, 24);
+    const lubGateCupolaGeo = new THREE.ConeGeometry(5.5, 11, 8);
+    geometries.push(lubGatePierGeo, lubGateTopGeo, lubGateCupolaGeo);
+    [-9.5, 9.5].forEach((gz) => {
+      const pier = new THREE.Mesh(lubGatePierGeo, lubBrickMat);
+      pier.position.set(0, 8, gz);
+      pier.castShadow = true;
+      lubGateGrp.add(pier);
+    });
+    const gateTop = new THREE.Mesh(lubGateTopGeo, lubLimeMat);
+    gateTop.position.set(0, 20, 0);
+    gateTop.castShadow = true;
+    const gateCupola = new THREE.Mesh(lubGateCupolaGeo, lubCopperMat);
+    gateCupola.position.set(0, 31.5, 0);
+    lubGateGrp.add(gateTop, gateCupola);
+    group.add(lubGateGrp);
+
+    // Neon Welcome Gantry "LUBLIN"
+    const lubSignCanvas = document.createElement('canvas');
+    lubSignCanvas.width = 512;
+    lubSignCanvas.height = 128;
+    const lsCtx = lubSignCanvas.getContext('2d')!;
+    lsCtx.fillStyle = '#111827';
+    lsCtx.fillRect(0, 0, 512, 128);
+    lsCtx.fillStyle = '#e11d48';
+    lsCtx.fillRect(0, 108, 512, 20);
+    lsCtx.fillStyle = '#22c55e';
+    lsCtx.fillRect(0, 0, 512, 10);
+    lsCtx.fillStyle = '#ffffff';
+    lsCtx.font = '700 62px "Chakra Petch", sans-serif';
+    lsCtx.textAlign = 'center';
+    lsCtx.fillText('LUBLIN · POLSKA', 256, 82);
+    const lubSignTex = new THREE.CanvasTexture(lubSignCanvas);
+    lubSignTex.colorSpace = THREE.SRGBColorSpace;
+    textures.push(lubSignTex);
+    const lubSignFaceMat = new THREE.MeshBasicMaterial({ map: lubSignTex });
+    materials.push(lubSignFaceMat);
+    const lubSignMesh = new THREE.Mesh(new THREE.BoxGeometry(22, 4.5, 0.8), [
+      stageMat, stageMat, stageMat, stageMat, lubSignFaceMat, lubSignFaceMat,
+    ]);
+    geometries.push(lubSignMesh.geometry);
+    lubSignMesh.position.set(HORIZON_LUBLIN_POS.x - 115, lubBaseY + 9.2, HORIZON_LUBLIN_POS.z);
+    lubSignMesh.rotation.y = Math.PI / 2;
+    group.add(lubSignMesh);
+
+    // Lublin Kamienice & Apartment Blocks around Stare Miasto
+    const lubBuildings: [number, number, number, number, number, number, 'georgian' | 'block' | 'brick'][] = [
+      [3255, -625, 22, 15, 14, 0, 'georgian'],
+      [3315, -625, 22, 17, 14, 0, 'brick'],
+      [3375, -625, 22, 16, 14, 0, 'georgian'],
+      [3255, -495, 22, 18, 14, 0, 'brick'],
+      [3325, -495, 22, 15, 14, 0, 'georgian'],
+      [3430, -490, 24, 24, 15, 1.57, 'block'],
+      [3495, -605, 28, 32, 18, 1.57, 'block'],
+      [3505, -495, 28, 36, 18, 1.57, 'block'],
+      [3145, -625, 26, 28, 18, 0, 'block'],
+      [3145, -430, 26, 25, 18, 0, 'block'],
+      [3340, -370, 32, 26, 18, 0, 'block'],
+    ];
+    lubBuildings.forEach(([bx, bz, w, h, d, rot, style]) => {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      geometries.push(geo);
+      const mat = style === 'georgian' ? georgianMat : style === 'brick' ? lubBrickMat : blockMat;
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(bx, freeRoamHeightAt(bx, bz) + h * 0.5, bz);
+      m.rotation.y = rot;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      group.add(m);
+    });
+
+    // ==================== 6d. LOS ANGELES METROPOLIS & PACIFIC COAST (SW) ====================
+    const laBaseY = freeRoamHeightAt(HORIZON_LOS_ANGELES_POS.x, HORIZON_LOS_ANGELES_POS.z);
+    const laConcreteMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.72 });
+    const laSunGoldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.85 });
+    const laOceanMat = new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.1, metalness: 0.8 });
+    materials.push(laConcreteMat, laSunGoldMat, laOceanMat);
+
+    // Urban Downtown LA Plaza & Pacific Ocean Bay + Santa Monica Pier
+    const laPlazaGeo = new THREE.PlaneGeometry(410, 340);
+    laPlazaGeo.rotateX(-Math.PI / 2);
+    const laBayGeo = new THREE.CircleGeometry(320, 48);
+    laBayGeo.rotateX(-Math.PI / 2);
+    const laPierGeo = new THREE.BoxGeometry(240, 1.2, 16);
+    geometries.push(laPlazaGeo, laBayGeo, laPierGeo);
+
+    const laPlaza = new THREE.Mesh(laPlazaGeo, laConcreteMat);
+    laPlaza.position.set(HORIZON_LOS_ANGELES_POS.x, laBaseY + 0.025, HORIZON_LOS_ANGELES_POS.z);
+    laPlaza.receiveShadow = true;
+    const laBay = new THREE.Mesh(laBayGeo, laOceanMat);
+    laBay.position.set(-4260, -0.75, 3180);
+    const laPier = new THREE.Mesh(laPierGeo, pierMat);
+    laPier.position.set(-4080, laBaseY + 0.45, 3045);
+    laPier.receiveShadow = true;
+    group.add(laPlaza, laBay, laPier);
+
+    // Santa Monica Pier Ferris Wheel on Pier end
+    const smWheelGrp = new THREE.Group();
+    smWheelGrp.position.set(-4165, laBaseY + 1.0, 3045);
+    const smRimGeo = new THREE.TorusGeometry(22, 1.0, 8, 32);
+    const smPodGeo = new THREE.SphereGeometry(1.6, 8, 6);
+    geometries.push(smRimGeo, smPodGeo);
+    const smWheel = new THREE.Group();
+    smWheel.position.set(0, 26, 0);
+    smWheel.add(new THREE.Mesh(smRimGeo, pinkNeonMat));
+    for (let p = 0; p < 10; p++) {
+      const ang = (p / 10) * Math.PI * 2;
+      const pod = new THREE.Mesh(smPodGeo, goldNeonMat);
+      pod.position.set(Math.cos(ang) * 22.4, Math.sin(ang) * 22.4, 0);
+      smWheel.add(pod);
+    }
+    const smStand = new THREE.Mesh(new THREE.BoxGeometry(4, 28, 4), stageMat);
+    geometries.push(smStand.geometry);
+    smStand.position.set(0, 14, 0);
+    smWheelGrp.add(smStand, smWheel);
+    group.add(smWheelGrp);
+    spinAnimTargets.push({ obj: smWheel, axis: 'z', speed: 0.25 });
+
+    // US Bank-Style Crown Skyscraper + Wilshire Downtown LA Skyline
+    const usBankGeo = new THREE.CylinderGeometry(18, 22, 172, 16);
+    const usCrownGeo = new THREE.CylinderGeometry(12, 18, 16, 16);
+    geometries.push(usBankGeo, usCrownGeo);
+    const usBank = new THREE.Mesh(usBankGeo, lonTowerMat);
+    usBank.position.set(-3620, laBaseY + 86, 2860);
+    usBank.castShadow = true;
+    const usCrown = new THREE.Mesh(usCrownGeo, cyanNeonMat);
+    usCrown.position.set(-3620, laBaseY + 178, 2860);
+    group.add(usBank, usCrown);
+
+    const laBuildings: [number, number, number, number, number, 'tower' | 'glass' | 'concrete'][] = [
+      [-3535, 2815, 34, 128, 30, 'tower'],
+      [-3705, 2815, 32, 142, 30, 'glass'],
+      [-3535, 2915, 34, 96, 28, 'tower'],
+      [-3705, 2915, 32, 112, 28, 'tower'],
+      [-3420, 2810, 28, 64, 26, 'concrete'],
+      [-3420, 2910, 30, 52, 26, 'tower'],
+      [-3835, 2805, 28, 72, 26, 'concrete'],
+      [-3835, 2910, 30, 58, 26, 'glass'],
+      [-3560, 2685, 32, 46, 24, 'concrete'],
+      [-3690, 2685, 32, 54, 24, 'tower'],
+      [-3560, 3045, 34, 42, 24, 'concrete'],
+      [-3700, 3045, 32, 48, 24, 'concrete'],
+    ];
+    laBuildings.forEach(([bx, bz, w, h, d, style]) => {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      geometries.push(geo);
+      const mat = style === 'tower' ? lonTowerMat : style === 'glass' ? lonMatGlass : laConcreteMat;
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(bx, freeRoamHeightAt(bx, bz) + h * 0.5, bz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      group.add(m);
+    });
+
+    // California Fan Palms along Sunset Boulevard & Santa Monica
+    const laPalmTrunkGeo = new THREE.CylinderGeometry(0.28, 0.44, 12.5, 6);
+    const laPalmCrownGeo = new THREE.ConeGeometry(4.4, 2.8, 7);
+    const laPalmCrownMat = new THREE.MeshStandardMaterial({ color: 0x3a8d40, roughness: 0.84 });
+    geometries.push(laPalmTrunkGeo, laPalmCrownGeo);
+    materials.push(laPalmCrownMat);
+    const laPalmCoords: [number, number][] = [
+      [-3495, 2730], [-3545, 2730], [-3695, 2730], [-3745, 2730],
+      [-3495, 2998], [-3545, 2998], [-3695, 2998], [-3745, 2998],
+      [-3900, 2925], [-3955, 2945], [-4005, 2975], [-3910, 3005],
+    ];
+    laPalmCoords.forEach(([px, pz]) => {
+      const py = freeRoamHeightAt(px, pz);
+      const tr = new THREE.Mesh(laPalmTrunkGeo, jungleWoodMat);
+      tr.position.set(px, py + 6.25, pz);
+      const cr = new THREE.Mesh(laPalmCrownGeo, laPalmCrownMat);
+      cr.position.set(px, py + 12.5, pz);
+      group.add(tr, cr);
+      colliders?.registerCircle(px, pz, 0.55, py, py + 13);
+    });
+
+    // Hillside "LOS ANGELES" Landmark Sign (-3620, 2565)
+    {
+      const signY = freeRoamHeightAt(-3620, 2565);
+      const laSignCanvas = document.createElement('canvas');
+      laSignCanvas.width = 1024;
+      laSignCanvas.height = 256;
+      const hCtx = laSignCanvas.getContext('2d')!;
+      hCtx.fillStyle = '#0f172a';
+      hCtx.fillRect(0, 0, 1024, 256);
+      hCtx.fillStyle = '#f8fafc';
+      hCtx.font = '900 124px "Chakra Petch", sans-serif';
+      hCtx.textAlign = 'center';
+      hCtx.fillText('LOS ANGELES', 512, 168);
+      const laSignTex = new THREE.CanvasTexture(laSignCanvas);
+      laSignTex.colorSpace = THREE.SRGBColorSpace;
+      textures.push(laSignTex);
+      const laFaceMat = new THREE.MeshBasicMaterial({ map: laSignTex });
+      materials.push(laFaceMat);
+      const signBoard = new THREE.Mesh(new THREE.BoxGeometry(68, 17, 1.6), [
+        stageMat, stageMat, stageMat, stageMat, laFaceMat, laFaceMat,
+      ]);
+      const signPostGeo = new THREE.BoxGeometry(1.4, 18, 1.4);
+      geometries.push(signBoard.geometry, signPostGeo);
+      signBoard.position.set(-3620, signY + 17, 2565);
+      group.add(signBoard);
+      [-26, 0, 26].forEach((px) => {
+        const st = new THREE.Mesh(signPostGeo, stageMat);
+        st.position.set(-3620 + px, signY + 9, 2565);
+        group.add(st);
+        colliders?.registerBox(-3620 + px, 2565, 0.9, 0.9, 0, signY - 2, signY + 18);
+      });
+    }
+
+    // ==================== 6f. GÓRY HORIZON & MIASTO W GÓRACH (ALPINE CITY AT +92m) ====================
+    const mtnBaseY = freeRoamHeightAt(HORIZON_MOUNTAIN_CITY_POS.x, HORIZON_MOUNTAIN_CITY_POS.z);
+    const mtnTimberMat = new THREE.MeshStandardMaterial({ color: 0x6d4226, roughness: 0.88 });
+    const mtnDarkWoodMat = new THREE.MeshStandardMaterial({ color: 0x3f2616, roughness: 0.9 });
+    const mtnPlasterMat = new THREE.MeshStandardMaterial({ color: 0xf1ece1, roughness: 0.84 });
+    const mtnSnowRoofMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.68 });
+    const mtnGraniteMat = new THREE.MeshStandardMaterial({ color: 0x646b75, roughness: 0.92, flatShading: true });
+    const mtnWarmWinMat = new THREE.MeshStandardMaterial({
+      color: 0xfde68a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.05,
+      roughness: 0.25,
+    });
+    const mtnGondolaRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.35 });
+    materials.push(
+      mtnTimberMat,
+      mtnDarkWoodMat,
+      mtnPlasterMat,
+      mtnSnowRoofMat,
+      mtnGraniteMat,
+      mtnWarmWinMat,
+      mtnGondolaRedMat
+    );
+
+    // Cobblestone Alpine Town Square perched at y = 92m
+    const mtnPlazaGeo = new THREE.PlaneGeometry(210, 200);
+    mtnPlazaGeo.rotateX(-Math.PI / 2);
+    geometries.push(mtnPlazaGeo);
+    const mtnPlaza = new THREE.Mesh(mtnPlazaGeo, cobbleMat);
+    mtnPlaza.position.set(HORIZON_MOUNTAIN_CITY_POS.x, mtnBaseY + 0.03, HORIZON_MOUNTAIN_CITY_POS.z);
+    mtnPlaza.receiveShadow = true;
+    group.add(mtnPlaza);
+
+    // 1. ZABYTEK: Ratusz Góralski & Kamienna Wieża Zegarowa (60, -2638)
+    const mtnHallGrp = new THREE.Group();
+    const mtnHallX = HORIZON_MOUNTAIN_CITY_POS.x;
+    const mtnHallZ = HORIZON_MOUNTAIN_CITY_POS.z - 18;
+    const mtnHallY = freeRoamHeightAt(mtnHallX, mtnHallZ);
+    mtnHallGrp.position.set(mtnHallX, mtnHallY, mtnHallZ);
+
+    const hallPlinthGeo = new THREE.BoxGeometry(28, 3.2, 18);
+    const hallBodyGeo = new THREE.BoxGeometry(25, 10.5, 15.5);
+    const hallRoofGeo = new THREE.ConeGeometry(16.2, 7.5, 4);
+    const hallTowerGeo = new THREE.BoxGeometry(7.2, 26, 7.2);
+    const hallClockGeo = new THREE.CylinderGeometry(2.1, 2.1, 7.7, 14);
+    const hallSpireGeo = new THREE.ConeGeometry(5.2, 11.5, 4);
+    geometries.push(hallPlinthGeo, hallBodyGeo, hallRoofGeo, hallTowerGeo, hallClockGeo, hallSpireGeo);
+
+    const hallPlinth = new THREE.Mesh(hallPlinthGeo, mtnGraniteMat);
+    hallPlinth.position.y = 1.6;
+    const hallBody = new THREE.Mesh(hallBodyGeo, mtnPlasterMat);
+    hallBody.position.y = 8.4;
+    hallBody.castShadow = true;
+    const hallRoof = new THREE.Mesh(hallRoofGeo, mtnSnowRoofMat);
+    hallRoof.position.y = 17.4;
+    hallRoof.rotation.y = Math.PI / 4;
+    const hallTower = new THREE.Mesh(hallTowerGeo, mtnGraniteMat);
+    hallTower.position.set(0, 14.5, 1.5);
+    hallTower.castShadow = true;
+    const hallClockX = new THREE.Mesh(hallClockGeo, lonClockMat);
+    hallClockX.rotation.z = Math.PI / 2;
+    hallClockX.position.set(0, 22.8, 1.5);
+    const hallClockZ = new THREE.Mesh(hallClockGeo, lonClockMat);
+    hallClockZ.rotation.x = Math.PI / 2;
+    hallClockZ.position.set(0, 22.8, 1.5);
+    const hallSpire = new THREE.Mesh(hallSpireGeo, lubCopperMat);
+    hallSpire.position.set(0, 33.2, 1.5);
+    hallSpire.rotation.y = Math.PI / 4;
+    mtnHallGrp.add(hallPlinth, hallBody, hallRoof, hallTower, hallClockX, hallClockZ, hallSpire);
+    group.add(mtnHallGrp);
+
+    // 2. ZABYTEK: Kolej Linowa "Szczyt Horizon" (Lower Station + Animated Bullwheel + Pylons + Cabins)
+    const gondolaStart = new THREE.Vector3(10, freeRoamHeightAt(10, -2676), -2676);
+    const gondolaStGrp = new THREE.Group();
+    gondolaStGrp.position.copy(gondolaStart);
+    const gStBaseGeo = new THREE.BoxGeometry(16, 2.4, 14);
+    const gStHallGeo = new THREE.BoxGeometry(14, 7.2, 12);
+    const gStRoofGeo = new THREE.ConeGeometry(10.8, 5.2, 4);
+    const gWheelGeo = new THREE.TorusGeometry(4.2, 0.35, 8, 24);
+    geometries.push(gStBaseGeo, gStHallGeo, gStRoofGeo, gWheelGeo);
+    const gStBase = new THREE.Mesh(gStBaseGeo, mtnGraniteMat);
+    gStBase.position.y = 1.2;
+    const gStHall = new THREE.Mesh(gStHallGeo, mtnTimberMat);
+    gStHall.position.y = 6.0;
+    gStHall.castShadow = true;
+    const gStRoof = new THREE.Mesh(gStRoofGeo, mtnSnowRoofMat);
+    gStRoof.position.y = 12.1;
+    gStRoof.rotation.y = Math.PI / 4;
+    const gWheel = new THREE.Mesh(gWheelGeo, mtnGondolaRedMat);
+    gWheel.rotation.x = Math.PI / 2;
+    gWheel.position.set(0, 8.6, -7.2);
+    gondolaStGrp.add(gStBase, gStHall, gStRoof, gWheel);
+    group.add(gondolaStGrp);
+    spinAnimTargets.push({ obj: gWheel, axis: 'y', speed: 0.75 });
+
+    const pylonSpecs: [number, number][] = [
+      [34, -2805],
+      [54, -2945],
+      [72, -3075],
+    ];
+    const pylonMastGeo = new THREE.CylinderGeometry(0.65, 1.35, 22, 6);
+    const pylonCrossGeo = new THREE.BoxGeometry(10.5, 0.85, 1.0);
+    const cabinBodyGeo = new THREE.BoxGeometry(3.2, 2.6, 2.4);
+    const cabinGlassGeo = new THREE.BoxGeometry(3.3, 1.1, 2.5);
+    const cabinHangerGeo = new THREE.CylinderGeometry(0.12, 0.12, 3.2, 6);
+    geometries.push(pylonMastGeo, pylonCrossGeo, cabinBodyGeo, cabinGlassGeo, cabinHangerGeo);
+
+    const cableNodes: THREE.Vector3[] = [
+      new THREE.Vector3(gondolaStart.x, gondolaStart.y + 8.6, gondolaStart.z - 6),
+    ];
+    pylonSpecs.forEach(([px, pz]) => {
+      const py = freeRoamHeightAt(px, pz);
+      const pg = new THREE.Group();
+      pg.position.set(px, py, pz);
+      const mast = new THREE.Mesh(pylonMastGeo, stageMat);
+      mast.position.y = 11;
+      mast.castShadow = true;
+      const cross = new THREE.Mesh(pylonCrossGeo, stageMat);
+      cross.position.y = 21.5;
+      pg.add(mast, cross);
+      group.add(pg);
+      cableNodes.push(new THREE.Vector3(px, py + 21.5, pz));
+    });
+
+    // Twin Steel Haul Cables & Gondola Cabins between Pylons
+    for (let c = 0; c < cableNodes.length - 1; c++) {
+      const a = cableNodes[c];
+      const b = cableNodes[c + 1];
+      const spanLen = a.distanceTo(b);
+      const cableGeo = new THREE.CylinderGeometry(0.11, 0.11, spanLen, 6);
+      geometries.push(cableGeo);
+      [-3.8, 3.8].forEach((sideOff, sIdx) => {
+        const cMesh = new THREE.Mesh(cableGeo, stageMat);
+        cMesh.position.copy(a).add(b).multiplyScalar(0.5);
+        cMesh.position.x += sideOff;
+        cMesh.lookAt(b.x + sideOff, b.y, b.z);
+        cMesh.rotateX(Math.PI / 2);
+        group.add(cMesh);
+
+        // Hang one Gondola Cabin midway along each cable segment
+        const cabT = sIdx === 0 ? 0.42 : 0.62;
+        const cabPos = new THREE.Vector3().lerpVectors(a, b, cabT);
+        const cabGrp = new THREE.Group();
+        cabGrp.position.set(cabPos.x + sideOff, cabPos.y - 3.2, cabPos.z);
+        const cabHanger = new THREE.Mesh(cabinHangerGeo, stageMat);
+        cabHanger.position.y = 1.6;
+        const cabBox = new THREE.Mesh(cabinBodyGeo, mtnGondolaRedMat);
+        const cabWin = new THREE.Mesh(cabinGlassGeo, mtnWarmWinMat);
+        cabWin.position.y = 0.25;
+        cabGrp.add(cabHanger, cabBox, cabWin);
+        group.add(cabGrp);
+      });
+    }
+
+    // 3. DREWNIANE WILLE GÓRALSKIE, HOTELE I SCHRONISKA (Composite Multi-Part Chalets)
+    const mtnBuildings: [number, number, number, number, number, number, 'chalet' | 'hotel'][] = [
+      [-8, -2598, 17, 8.2, 12, 0, 'chalet'],
+      [-12, -2562, 16, 7.6, 11.5, 0.06, 'chalet'],
+      [18, -2610, 15, 8.4, 12, 1.57, 'hotel'],
+      [-14, -2686, 16.5, 8.0, 12, 0, 'chalet'],
+      [38, -2692, 18, 9.2, 12.5, 0, 'hotel'],
+      [118, -2596, 19, 11.0, 13.5, 0, 'hotel'],
+      [124, -2562, 16, 8.2, 11.5, -0.06, 'chalet'],
+      [-68, -2555, 16, 8.2, 12, 1.57, 'chalet'],
+      [188, -2605, 18, 10.5, 13.5, 1.57, 'hotel'],
+      [188, -2555, 16, 8.0, 12, 1.57, 'chalet'],
+      [2, -2748, 18.5, 9.2, 13, 0, 'hotel'],
+      [115, -2748, 17, 8.4, 12, 0, 'chalet'],
+      [0, -2495, 16, 8.0, 12, 0.08, 'chalet'],
+      [122, -2495, 18, 9.0, 13, -0.08, 'hotel'],
+    ];
+
+    mtnBuildings.forEach(([bx, bz, w, h, d, rot, style]) => {
+      if (!isClearForBuilding(bx, bz, 9.5)) return;
+      const by = freeRoamHeightAt(bx, bz);
+      const chGrp = new THREE.Group();
+      chGrp.position.set(bx, by, bz);
+      chGrp.rotation.y = rot;
+
+      const plinthGeo = new THREE.BoxGeometry(w + 0.8, 2.2, d + 0.8);
+      const lowerGeo = new THREE.BoxGeometry(w, h * 0.48, d);
+      const upperGeo = new THREE.BoxGeometry(w + 0.9, h * 0.44, d + 0.9);
+      const roofGeo = new THREE.ConeGeometry(Math.max(w, d) * 0.78, style === 'hotel' ? 6.2 : 5.0, 4);
+      const winBandGeo = new THREE.BoxGeometry(w + 1.05, 1.25, d * 0.72);
+      const chimGeo = new THREE.BoxGeometry(1.3, 3.8, 1.3);
+      geometries.push(plinthGeo, lowerGeo, upperGeo, roofGeo, winBandGeo, chimGeo);
+
+      const plinth = new THREE.Mesh(plinthGeo, mtnGraniteMat);
+      plinth.position.y = 1.1;
+      const lower = new THREE.Mesh(lowerGeo, mtnPlasterMat);
+      lower.position.y = 2.2 + h * 0.24;
+      lower.castShadow = true;
+      lower.receiveShadow = true;
+      const upper = new THREE.Mesh(upperGeo, mtnTimberMat);
+      upper.position.y = 2.2 + h * 0.48 + h * 0.22;
+      upper.castShadow = true;
+      const winBand = new THREE.Mesh(winBandGeo, mtnWarmWinMat);
+      winBand.position.y = 2.2 + h * 0.68;
+      const roof = new THREE.Mesh(roofGeo, mtnSnowRoofMat);
+      roof.position.y = 2.2 + h * 0.92 + (style === 'hotel' ? 3.0 : 2.4);
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      const chim = new THREE.Mesh(chimGeo, mtnGraniteMat);
+      chim.position.set(w * 0.26, 2.2 + h + 2.2, -d * 0.22);
+
+      chGrp.add(plinth, lower, upper, winBand, roof, chim);
+      group.add(chGrp);
+    });
+
+    // 4. SNOW-DUSTED ALPINE SPRUCE FORESTS & GRANITE CRAG BOULDERS
+    const mtnTrees: { x: number; y: number; z: number; scale: number; tint: THREE.Color }[] = [];
+    for (let i = 0; i < 820; i++) {
+      const rx = HORIZON_MOUNTAIN_CITY_POS.x + (Math.random() - 0.5) * 1820;
+      const rz = HORIZON_MOUNTAIN_CITY_POS.z + (Math.random() - 0.5) * 1820;
+      if (freeRoamBiomeAt(rx, rz) !== 'mountains') continue;
+      if (!isClearForBuilding(rx, rz, 7.8)) continue;
+      const ry = freeRoamHeightAt(rx, rz);
+      if (ry > 136 || ry < 14) continue;
+      const tintShade = 0.72 + Math.random() * 0.35;
+      mtnTrees.push({
+        x: rx,
+        y: ry,
+        z: rz,
+        scale: 0.9 + Math.random() * 1.15,
+        tint: new THREE.Color(0.13 * tintShade, 0.3 * tintShade, 0.2 * tintShade),
+      });
+    }
+
+    if (mtnTrees.length > 0) {
+      const mTrunkGeo = new THREE.CylinderGeometry(0.28, 0.44, 3.0, 6);
+      const mSpruceGeo = new THREE.ConeGeometry(2.6, 5.4, 7);
+      const mSnowCapGeo = new THREE.ConeGeometry(1.7, 3.8, 7);
+      geometries.push(mTrunkGeo, mSpruceGeo, mSnowCapGeo);
+
+      const mTrunks = new THREE.InstancedMesh(mTrunkGeo, mtnDarkWoodMat, mtnTrees.length);
+      const mSpruce = new THREE.InstancedMesh(mSpruceGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }), mtnTrees.length);
+      const mCaps = new THREE.InstancedMesh(mSnowCapGeo, mtnSnowRoofMat, mtnTrees.length);
+      materials.push(mSpruce.material as THREE.Material);
+
+      mtnTrees.forEach((tp, idx) => {
+        dummy.rotation.set(0, Math.random() * Math.PI, 0);
+        dummy.scale.setScalar(tp.scale);
+        dummy.position.set(tp.x, tp.y + 1.5 * tp.scale, tp.z);
+        dummy.updateMatrix();
+        mTrunks.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(tp.x, tp.y + 4.3 * tp.scale, tp.z);
+        dummy.updateMatrix();
+        mSpruce.setMatrixAt(idx, dummy.matrix);
+        mSpruce.setColorAt(idx, tp.tint);
+
+        dummy.position.set(tp.x, tp.y + 7.2 * tp.scale, tp.z);
+        dummy.updateMatrix();
+        mCaps.setMatrixAt(idx, dummy.matrix);
+      });
+      mSpruce.castShadow = true;
+      mCaps.castShadow = true;
+      mTrunks.computeBoundingSphere();
+      mSpruce.computeBoundingSphere();
+      mCaps.computeBoundingSphere();
+      group.add(mTrunks, mSpruce, mCaps);
+    }
+
+    const mtnBoulderSpecs: { x: number; y: number; z: number; sx: number; sy: number; sz: number; r: number }[] = [];
+    for (let i = 0; i < 180 && mtnBoulderSpecs.length < 95; i++) {
+      const rx = HORIZON_MOUNTAIN_CITY_POS.x + (Math.random() - 0.5) * 1650;
+      const rz = HORIZON_MOUNTAIN_CITY_POS.z + (Math.random() - 0.5) * 1650;
+      if (freeRoamBiomeAt(rx, rz) !== 'mountains') continue;
+      if (!isClearForBuilding(rx, rz, 11)) continue;
+      const ry = freeRoamHeightAt(rx, rz);
+      if (ry < 55) continue;
+      const s = 1.6 + Math.random() * 2.4;
+      mtnBoulderSpecs.push({ x: rx, y: ry, z: rz, sx: s * 1.25, sy: s * 0.9, sz: s, r: 2.3 * s });
+    }
+    if (mtnBoulderSpecs.length > 0) {
+      const mtnRockGeo = new THREE.DodecahedronGeometry(2.4, 0);
+      geometries.push(mtnRockGeo);
+      const mtnRocks = new THREE.InstancedMesh(mtnRockGeo, mtnGraniteMat, mtnBoulderSpecs.length);
+      mtnBoulderSpecs.forEach((rb, idx) => {
+        dummy.position.set(rb.x, rb.y + rb.sy * 0.65, rb.z);
+        dummy.rotation.set(idx * 0.4, idx * 0.9, idx * 0.2);
+        dummy.scale.set(rb.sx, rb.sy, rb.sz);
+        dummy.updateMatrix();
+        mtnRocks.setMatrixAt(idx, dummy.matrix);
+      });
+      mtnRocks.castShadow = true;
+      mtnRocks.computeBoundingSphere();
+      group.add(mtnRocks);
+    }
+
+    // ==================== 6g. MOSKWA METROPOLIS (NE RUSSIAN PLAZA, KREMLIN & MOSKWA-CITY) ====================
+    const mscBaseY = freeRoamHeightAt(HORIZON_MOSCOW_POS.x, HORIZON_MOSCOW_POS.z);
+    const mscBrickMat = new THREE.MeshStandardMaterial({ color: 0x992b24, roughness: 0.78 });
+    const mscGranitePlazaMat = new THREE.MeshStandardMaterial({
+      color: 0x5c2b28,
+      roughness: 0.84,
+      metalness: 0.06,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const mscLimestoneMat = new THREE.MeshStandardMaterial({ color: 0xded5c3, roughness: 0.76 });
+    const mscEmeraldRoofMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.48, metalness: 0.25 });
+    const mscGoldDomeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.22, metalness: 0.88 });
+    const mscCobaltDomeMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.35, metalness: 0.45 });
+    const mscCrimsonStarMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xdc2626,
+      emissiveIntensity: 2.8,
+      roughness: 0.2,
+    });
+    const mscCityGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.45,
+      roughness: 0.16,
+      metalness: 0.78,
+    });
+    materials.push(
+      mscBrickMat,
+      mscGranitePlazaMat,
+      mscLimestoneMat,
+      mscEmeraldRoofMat,
+      mscGoldDomeMat,
+      mscCobaltDomeMat,
+      mscCrimsonStarMat,
+      mscCityGlassMat
+    );
+
+    // Plac Czerwony / Moscow Central Red Granite Esplanade
+    const mscPlazaGeo = new THREE.PlaneGeometry(340, 270);
+    mscPlazaGeo.rotateX(-Math.PI / 2);
+    geometries.push(mscPlazaGeo);
+    const mscPlaza = new THREE.Mesh(mscPlazaGeo, mscGranitePlazaMat);
+    mscPlaza.position.set(HORIZON_MOSCOW_POS.x, mscBaseY + 0.024, HORIZON_MOSCOW_POS.z);
+    mscPlaza.receiveShadow = true;
+    group.add(mscPlaza);
+
+    // 1. ZABYTEK: Kremlin Crenellated Red Brick Walls & Spasskaya Clock Tower (3495, -2700)
+    const kremlinWallSegs: { x: number; z: number; w: number; d: number; h: number }[] = [
+      { x: 3425, z: -2696, w: 112, d: 5.2, h: 12.5 },
+      { x: 3368, z: -2755, w: 5.2, d: 118, h: 12.5 },
+      { x: 3425, z: -2814, w: 112, d: 5.2, h: 12.5 },
+    ];
+    kremlinWallSegs.forEach((ws) => {
+      const wg = new THREE.BoxGeometry(ws.w, ws.h, ws.d);
+      geometries.push(wg);
+      const wm = new THREE.Mesh(wg, mscBrickMat);
+      wm.position.set(ws.x, mscBaseY + ws.h * 0.5, ws.z);
+      wm.castShadow = true;
+      wm.receiveShadow = true;
+      group.add(wm);
+    });
+
+    const spassGrp = new THREE.Group();
+    spassGrp.position.set(3494, mscBaseY, -2702);
+    const spBaseGeo = new THREE.BoxGeometry(11, 28, 11);
+    const spUpperGeo = new THREE.BoxGeometry(8.5, 11, 8.5);
+    const spClockGeo = new THREE.CylinderGeometry(2.4, 2.4, 8.9, 14);
+    const spSpireGeo = new THREE.ConeGeometry(6.8, 16, 4);
+    const spStarGeo = new THREE.OctahedronGeometry(2.1, 0);
+    geometries.push(spBaseGeo, spUpperGeo, spClockGeo, spSpireGeo, spStarGeo);
+    const spBase = new THREE.Mesh(spBaseGeo, mscBrickMat);
+    spBase.position.y = 14;
+    spBase.castShadow = true;
+    const spUpper = new THREE.Mesh(spUpperGeo, mscLimestoneMat);
+    spUpper.position.y = 33.5;
+    const spClockX = new THREE.Mesh(spClockGeo, lonClockMat);
+    spClockX.rotation.z = Math.PI / 2;
+    spClockX.position.y = 33.5;
+    const spClockZ = new THREE.Mesh(spClockGeo, lonClockMat);
+    spClockZ.rotation.x = Math.PI / 2;
+    spClockZ.position.y = 33.5;
+    const spSpire = new THREE.Mesh(spSpireGeo, mscEmeraldRoofMat);
+    spSpire.position.y = 47;
+    spSpire.rotation.y = Math.PI / 4;
+    const spStar = new THREE.Mesh(spStarGeo, mscCrimsonStarMat);
+    spStar.position.y = 56.8;
+    spassGrp.add(spBase, spUpper, spClockX, spClockZ, spSpire, spStar);
+    group.add(spassGrp);
+    spinAnimTargets.push({ obj: spStar, axis: 'y', speed: 0.7 });
+
+    // 2. ZABYTEK: Sobór Wasyla Błogosławionego (St. Basil's Cathedral, 3628, -2718)
+    const basilGrp = new THREE.Group();
+    basilGrp.position.set(3628, mscBaseY, -2718);
+    const basPlinthGeo = new THREE.BoxGeometry(28, 4.5, 28);
+    const basCoreGeo = new THREE.CylinderGeometry(4.6, 5.4, 20, 8);
+    const basTentGeo = new THREE.ConeGeometry(5.2, 16, 8);
+    const basTowerGeo = new THREE.CylinderGeometry(2.7, 3.1, 15, 10);
+    const basOnionGeo = new THREE.SphereGeometry(3.4, 14, 12);
+    const basFinialGeo = new THREE.ConeGeometry(0.9, 5.5, 8);
+    geometries.push(basPlinthGeo, basCoreGeo, basTentGeo, basTowerGeo, basOnionGeo, basFinialGeo);
+
+    const basPlinth = new THREE.Mesh(basPlinthGeo, mscLimestoneMat);
+    basPlinth.position.y = 2.25;
+    basPlinth.receiveShadow = true;
+    const basCore = new THREE.Mesh(basCoreGeo, mscBrickMat);
+    basCore.position.y = 14.5;
+    basCore.castShadow = true;
+    const basTent = new THREE.Mesh(basTentGeo, mscGoldDomeMat);
+    basTent.position.y = 32.5;
+    const basTopFinial = new THREE.Mesh(basFinialGeo, mscGoldDomeMat);
+    basTopFinial.position.y = 42.5;
+    basilGrp.add(basPlinth, basCore, basTent, basTopFinial);
+
+    const basilDomeSpecs: { dx: number; dz: number; h: number; mat: THREE.Material }[] = [
+      { dx: 8.5, dz: 0, h: 15, mat: mscCobaltDomeMat },
+      { dx: -8.5, dz: 0, h: 15, mat: mscEmeraldRoofMat },
+      { dx: 0, dz: 8.5, h: 15, mat: mscCrimsonStarMat },
+      { dx: 0, dz: -8.5, h: 15, mat: mscGoldDomeMat },
+      { dx: 6.2, dz: 6.2, h: 12.5, mat: mscEmeraldRoofMat },
+      { dx: -6.2, dz: 6.2, h: 12.5, mat: mscCobaltDomeMat },
+      { dx: 6.2, dz: -6.2, h: 12.5, mat: mscGoldDomeMat },
+      { dx: -6.2, dz: -6.2, h: 12.5, mat: mscCrimsonStarMat },
+    ];
+    basilDomeSpecs.forEach((ds) => {
+      const twr = new THREE.Mesh(basTowerGeo, mscBrickMat);
+      twr.position.set(ds.dx, 4.5 + ds.h * 0.5, ds.dz);
+      twr.castShadow = true;
+      const onion = new THREE.Mesh(basOnionGeo, ds.mat);
+      onion.scale.set(1, 1.15, 1);
+      onion.position.set(ds.dx, 4.5 + ds.h + 2.4, ds.dz);
+      const fin = new THREE.Mesh(basFinialGeo, mscGoldDomeMat);
+      fin.position.set(ds.dx, 4.5 + ds.h + 7.0, ds.dz);
+      basilGrp.add(twr, onion, fin);
+    });
+    group.add(basilGrp);
+
+    // 3. ZABYTEK: Moskwa-City Glass Skyscrapers & Seven Sisters Stalinist Tower
+    const mscTowers: [number, number, number, number, number, 'glass' | 'brick' | 'limestone' | 'slate'][] = [
+      [3735, -2555, 28, 162, 28, 'glass'],
+      [3660, -2540, 26, 128, 26, 'glass'],
+      [3745, -2775, 28, 114, 28, 'glass'],
+      [3665, -2795, 26, 86, 26, 'limestone'],
+      [3415, -2760, 32, 34, 24, 'limestone'], // GUM Department Gallery inside Kremlin quadrant
+      [3385, -2575, 28, 72, 24, 'limestone'],
+      [3455, -2585, 26, 54, 24, 'brick'],
+      [3605, -2525, 24, 62, 24, 'slate'],
+      [3755, -2705, 26, 78, 26, 'slate'],
+      [3350, -2790, 26, 58, 26, 'brick'],
+    ];
+    mscTowers.forEach(([bx, bz, w, h, d, style], idx) => {
+      const by = freeRoamHeightAt(bx, bz);
+      const mat =
+        style === 'glass'
+          ? mscCityGlassMat
+          : style === 'brick'
+            ? mscBrickMat
+            : style === 'limestone'
+              ? mscLimestoneMat
+              : lonMatSlate;
+      const bGeo = new THREE.BoxGeometry(w, h, d);
+      geometries.push(bGeo);
+      const bMesh = new THREE.Mesh(bGeo, mat);
+      bMesh.position.set(bx, by + h * 0.5, bz);
+      if (style === 'glass' && idx === 0) {
+        bMesh.rotation.y = 0.25;
+      }
+      bMesh.castShadow = true;
+      bMesh.receiveShadow = true;
+      group.add(bMesh);
+
+      if (h >= 110) {
+        // Aviation beacon & neon crown rim
+        const crown = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 1.4, d + 0.8), cyanNeonMat);
+        geometries.push(crown.geometry);
+        crown.position.set(bx, by + h + 0.6, bz);
+        group.add(crown);
+      }
+      if (style === 'limestone' && h >= 70) {
+        // Stalinist stepped spire crown
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(8, 24, 4), mscGoldDomeMat);
+        geometries.push(sp.geometry);
+        sp.position.set(bx, by + h + 12, bz);
+        sp.rotation.y = Math.PI / 4;
+        group.add(sp);
+      }
+    });
+
+    // Moskwa Welcome Prospekt Gantry at West Approach (3320, -2650)
+    {
+      const mgY = freeRoamHeightAt(3320, -2650);
+      const mSignCanvas = document.createElement('canvas');
+      mSignCanvas.width = 512;
+      mSignCanvas.height = 128;
+      const mCtx = mSignCanvas.getContext('2d')!;
+      mCtx.fillStyle = '#450a0a';
+      mCtx.fillRect(0, 0, 512, 128);
+      mCtx.fillStyle = '#dc2626';
+      mCtx.fillRect(0, 108, 512, 20);
+      mCtx.fillStyle = '#facc15';
+      mCtx.font = '900 44px "Chakra Petch", sans-serif';
+      mCtx.textAlign = 'center';
+      mCtx.fillText('MOSKWA · КРЕМЛЬ', 256, 78);
+      const mTex = new THREE.CanvasTexture(mSignCanvas);
+      mTex.colorSpace = THREE.SRGBColorSpace;
+      textures.push(mTex);
+      const mFaceMat = new THREE.MeshBasicMaterial({ map: mTex });
+      materials.push(mFaceMat);
+      const mGantry = new THREE.Group();
+      mGantry.position.set(3320, mgY, -2650);
+      mGantry.rotation.y = Math.PI / 2;
+      const mpGeo = new THREE.BoxGeometry(0.9, 8.2, 0.9);
+      const mbGeo = new THREE.BoxGeometry(20, 2.4, 0.8);
+      geometries.push(mpGeo, mbGeo);
+      const mpL = new THREE.Mesh(mpGeo, stageMat);
+      mpL.position.set(-9.5, 4.1, 0);
+      const mpR = new THREE.Mesh(mpGeo, stageMat);
+      mpR.position.set(9.5, 4.1, 0);
+      const mBan = new THREE.Mesh(mbGeo, [stageMat, stageMat, stageMat, stageMat, mFaceMat, mFaceMat]);
+      mBan.position.set(0, 7.2, 0);
+      mGantry.add(mpL, mpR, mBan);
+      group.add(mGantry);
+    }
+
+    // ==================== 6h. TOKIO METROPOLIS (SHIBUYA SCRAMBLE, TOKYO TOWER & SAKURA) ====================
+    const tkyBaseY = freeRoamHeightAt(HORIZON_TOKYO_POS.x, HORIZON_TOKYO_POS.z);
+    const tkyTowerRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.36, metalness: 0.45 });
+    const tkyTowerWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, metalness: 0.3 });
+    const tkyToriiRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.48 });
+    const tkySakuraLeafMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.86 });
+    const tkyDarkSlateMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.62, metalness: 0.3 });
+    materials.push(tkyTowerRedMat, tkyTowerWhiteMat, tkyToriiRedMat, tkySakuraLeafMat, tkyDarkSlateMat);
+
+    // 1. Shibuya Scramble Neon Asphalt Plaza + Diagonal Crosswalk Texture
+    const shibuyaPlazaGeo = new THREE.PlaneGeometry(420, 390);
+    shibuyaPlazaGeo.rotateX(-Math.PI / 2);
+    geometries.push(shibuyaPlazaGeo);
+    const shibuyaPlaza = new THREE.Mesh(shibuyaPlazaGeo, tkyDarkSlateMat);
+    shibuyaPlaza.position.set(HORIZON_TOKYO_POS.x, tkyBaseY + 0.022, HORIZON_TOKYO_POS.z);
+    shibuyaPlaza.receiveShadow = true;
+    group.add(shibuyaPlaza);
+
+    {
+      const xwCanvas = document.createElement('canvas');
+      xwCanvas.width = 512;
+      xwCanvas.height = 512;
+      const xCtx = xwCanvas.getContext('2d')!;
+      xCtx.clearRect(0, 0, 512, 512);
+      xCtx.fillStyle = 'rgba(248, 250, 252, 0.85)';
+      // Border pedestrian zebra bars + Shibuya signature diagonal crossings
+      for (let i = 0; i < 12; i++) {
+        const p = 72 + i * 32;
+        xCtx.fillRect(p, 28, 16, 44);
+        xCtx.fillRect(p, 440, 16, 44);
+        xCtx.fillRect(28, p, 44, 16);
+        xCtx.fillRect(440, p, 44, 16);
+      }
+      xCtx.save();
+      xCtx.translate(256, 256);
+      xCtx.rotate(Math.PI / 4);
+      for (let s = -180; s <= 180; s += 28) {
+        xCtx.fillRect(s, -26, 14, 52);
+        xCtx.fillRect(-26, s, 52, 14);
+      }
+      xCtx.restore();
+      const xwTex = new THREE.CanvasTexture(xwCanvas);
+      xwTex.colorSpace = THREE.SRGBColorSpace;
+      textures.push(xwTex);
+      const xwMat = new THREE.MeshBasicMaterial({
+        map: xwTex,
+        transparent: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      materials.push(xwMat);
+      const xwGeo = new THREE.PlaneGeometry(46, 46);
+      xwGeo.rotateX(-Math.PI / 2);
+      geometries.push(xwGeo);
+      const xwMesh = new THREE.Mesh(xwGeo, xwMat);
+      xwMesh.position.set(HORIZON_TOKYO_POS.x, tkyBaseY + 0.082, HORIZON_TOKYO_POS.z);
+      group.add(xwMesh);
+    }
+
+    // 2. ZABYTEK: Tokyo Tower (178m Composite Red & White Lattice Spire at -3990, -1305)
+    const ttGrp = new THREE.Group();
+    ttGrp.position.set(-3990, tkyBaseY, -1305);
+    const ttFootGeo = new THREE.BoxGeometry(5.4, 54, 5.4);
+    const ttDeckLowerGeo = new THREE.BoxGeometry(22, 7.5, 22);
+    const ttUpperShaftGeo = new THREE.CylinderGeometry(4.2, 11.5, 68, 4);
+    const ttDeckTopGeo = new THREE.BoxGeometry(12.5, 6.2, 12.5);
+    const ttAntennaGeo = new THREE.CylinderGeometry(0.9, 3.6, 56, 8);
+    geometries.push(ttFootGeo, ttDeckLowerGeo, ttUpperShaftGeo, ttDeckTopGeo, ttAntennaGeo);
+
+    [
+      [-10.5, -10.5, 0.16, -0.16],
+      [10.5, -10.5, 0.16, 0.16],
+      [-10.5, 10.5, -0.16, -0.16],
+      [10.5, 10.5, -0.16, 0.16],
+    ].forEach(([lx, lz, rx, rz]) => {
+      const leg = new THREE.Mesh(ttFootGeo, tkyTowerRedMat);
+      leg.position.set(lx, 26, lz);
+      leg.rotation.set(rx, 0, rz);
+      leg.castShadow = true;
+      ttGrp.add(leg);
+    });
+    const ttDeckLower = new THREE.Mesh(ttDeckLowerGeo, tkyTowerWhiteMat);
+    ttDeckLower.position.y = 54;
+    const ttDeckGlass = new THREE.Mesh(new THREE.BoxGeometry(22.8, 3.0, 22.8), pinkNeonMat);
+    geometries.push(ttDeckGlass.geometry);
+    ttDeckGlass.position.y = 54;
+    const ttUpper = new THREE.Mesh(ttUpperShaftGeo, tkyTowerRedMat);
+    ttUpper.position.y = 89;
+    ttUpper.rotation.y = Math.PI / 4;
+    const ttDeckTop = new THREE.Mesh(ttDeckTopGeo, tkyTowerWhiteMat);
+    ttDeckTop.position.y = 124;
+    const ttSpire = new THREE.Mesh(ttAntennaGeo, tkyTowerWhiteMat);
+    ttSpire.position.y = 154;
+    const ttBeacon = new THREE.Mesh(new THREE.SphereGeometry(2.0, 10, 8), mscCrimsonStarMat);
+    geometries.push(ttBeacon.geometry);
+    ttBeacon.position.y = 183;
+    ttGrp.add(ttDeckLower, ttDeckGlass, ttUpper, ttDeckTop, ttSpire, ttBeacon);
+    group.add(ttGrp);
+
+    // 3. ZABYTEK: Drivable Red Vermilion Torii Gate (-4120, -1090) & Senso-ji 5-Tier Pagoda (-4265, -1295)
+    const toriiGrp = new THREE.Group();
+    toriiGrp.position.set(-4120, tkyBaseY, -1090);
+    const toriiPillarGeo = new THREE.CylinderGeometry(0.95, 1.15, 13.5, 12);
+    const toriiTopGeo = new THREE.BoxGeometry(24.5, 1.4, 2.2);
+    const toriiSubGeo = new THREE.BoxGeometry(20.5, 0.95, 1.4);
+    geometries.push(toriiPillarGeo, toriiTopGeo, toriiSubGeo);
+    const tPilL = new THREE.Mesh(toriiPillarGeo, tkyToriiRedMat);
+    tPilL.position.set(-9.2, 6.75, 0);
+    tPilL.castShadow = true;
+    const tPilR = new THREE.Mesh(toriiPillarGeo, tkyToriiRedMat);
+    tPilR.position.set(9.2, 6.75, 0);
+    tPilR.castShadow = true;
+    const tTopBeam = new THREE.Mesh(toriiTopGeo, stageMat);
+    tTopBeam.position.set(0, 13.8, 0);
+    const tSubBeam = new THREE.Mesh(toriiSubGeo, tkyToriiRedMat);
+    tSubBeam.position.set(0, 11.4, 0);
+    toriiGrp.add(tPilL, tPilR, tTopBeam, tSubBeam);
+    group.add(toriiGrp);
+
+    const pagodaGrp = new THREE.Group();
+    pagodaGrp.position.set(-4265, tkyBaseY, -1295);
+    const pagEaveGeo = new THREE.ConeGeometry(11.5, 3.4, 4);
+    const pagBodyGeo = new THREE.BoxGeometry(8.5, 4.8, 8.5);
+    geometries.push(pagEaveGeo, pagBodyGeo);
+    for (let tier = 0; tier < 5; tier++) {
+      const s = 1 - tier * 0.13;
+      const body = new THREE.Mesh(pagBodyGeo, tkyToriiRedMat);
+      body.scale.set(s, 1, s);
+      body.position.y = 2.4 + tier * 6.2;
+      body.castShadow = true;
+      const eave = new THREE.Mesh(pagEaveGeo, stageMat);
+      eave.scale.set(s, 1, s);
+      eave.position.y = 5.4 + tier * 6.2;
+      eave.rotation.y = Math.PI / 4;
+      pagodaGrp.add(body, eave);
+    }
+    const pagSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.7, 9.5, 8), mscGoldDomeMat);
+    geometries.push(pagSpire.geometry);
+    pagSpire.position.y = 35.5;
+    pagodaGrp.add(pagSpire);
+    group.add(pagodaGrp);
+
+    // 4. Shinjuku Neon Skyscrapers + Procedural Glowing Japanese Kanji Neon Billboards
+    const createJapaneseNeonTex = (text: string, bg: string, fg: string) => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 128, 512);
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(4, 4, 120, 504);
+      ctx.fillStyle = fg;
+      ctx.font = '900 42px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'center';
+      const chars = text.split('');
+      chars.forEach((ch, ci) => {
+        ctx.fillText(ch, 64, 72 + ci * 56);
+      });
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      textures.push(tex);
+      return tex;
+    };
+
+    const neonSignTex1 = createJapaneseNeonTex('東京渋谷GT', '#180824', '#f472b6');
+    const neonSignTex2 = createJapaneseNeonTex('新宿湾岸R', '#071b2e', '#22d3ee');
+    const neonSignMat1 = new THREE.MeshBasicMaterial({ map: neonSignTex1 });
+    const neonSignMat2 = new THREE.MeshBasicMaterial({ map: neonSignTex2 });
+    materials.push(neonSignMat1, neonSignMat2);
+
+    const tkyBuildings: [number, number, number, number, number, 'glass' | 'slate' | 'tower'][] = [
+      [-4235, -1265, 28, 134, 28, 'glass'],
+      [-4185, -1270, 26, 98, 26, 'slate'],
+      [-4260, -1100, 30, 118, 28, 'glass'],
+      [-4195, -1085, 26, 86, 26, 'tower'],
+      [-4015, -1105, 28, 108, 28, 'glass'],
+      [-3945, -1095, 26, 142, 26, 'glass'],
+      [-3950, -1245, 26, 78, 26, 'slate'],
+      [-4055, -1265, 26, 92, 26, 'tower'],
+      [-4295, -1350, 24, 68, 24, 'slate'],
+      [-3940, -1355, 28, 84, 28, 'tower'],
+      [-4300, -1010, 24, 64, 24, 'glass'],
+      [-3940, -1015, 26, 72, 26, 'slate'],
+    ];
+    const neonSignGeo = new THREE.BoxGeometry(5.5, 22, 0.8);
+    geometries.push(neonSignGeo);
+    tkyBuildings.forEach(([bx, bz, w, h, d, style], idx) => {
+      if (!isClearForBuilding(bx, bz, 16)) return;
+      const by = freeRoamHeightAt(bx, bz);
+      const bGeo = new THREE.BoxGeometry(w, h, d);
+      geometries.push(bGeo);
+      const mat = style === 'glass' ? mscCityGlassMat : style === 'tower' ? lonTowerMat : lonMatSlate;
+      const m = new THREE.Mesh(bGeo, mat);
+      m.position.set(bx, by + h * 0.5, bz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      group.add(m);
+
+      // Add vertical glowing Japanese neon blade sign on roadside towers
+      const sign = new THREE.Mesh(neonSignGeo, idx % 2 === 0 ? neonSignMat1 : neonSignMat2);
+      sign.position.set(bx, by + h * 0.45, bz + (bz < -1180 ? d * 0.5 + 1.1 : -d * 0.5 - 1.1));
+      group.add(sign);
+
+      // Glowing rooftop neon crown stripe
+      const roofNeon = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.6, 1.3, d + 0.6),
+        idx % 2 === 0 ? pinkNeonMat : cyanNeonMat
+      );
+      geometries.push(roofNeon.geometry);
+      roofNeon.position.set(bx, by + h + 0.6, bz);
+      group.add(roofNeon);
+    });
+
+    // 5. Sakura Cherry Blossom Trees lining Tokyo Avenues & Gardens (InstancedMesh)
+    const sakuraCoords: { x: number; y: number; z: number; s: number }[] = [];
+    for (let i = 0; i < 180 && sakuraCoords.length < 75; i++) {
+      const sx = HORIZON_TOKYO_POS.x + (Math.random() - 0.5) * 640;
+      const sz = HORIZON_TOKYO_POS.z + (Math.random() - 0.5) * 620;
+      if (!isClearForBuilding(sx, sz, 9.5)) continue;
+      sakuraCoords.push({ x: sx, y: freeRoamHeightAt(sx, sz), z: sz, s: 0.9 + Math.random() * 0.6 });
+    }
+    if (sakuraCoords.length > 0) {
+      const sakTrunkGeo = new THREE.CylinderGeometry(0.28, 0.44, 3.6, 6);
+      const sakCanopyGeo = new THREE.DodecahedronGeometry(3.2, 1);
+      geometries.push(sakTrunkGeo, sakCanopyGeo);
+      const sakTrunks = new THREE.InstancedMesh(sakTrunkGeo, jungleWoodMat, sakuraCoords.length);
+      const sakLeaves = new THREE.InstancedMesh(sakCanopyGeo, tkySakuraLeafMat, sakuraCoords.length);
+      sakuraCoords.forEach((sc, idx) => {
+        dummy.rotation.set(0, idx * 0.8, 0);
+        dummy.scale.setScalar(sc.s);
+        dummy.position.set(sc.x, sc.y + 1.8 * sc.s, sc.z);
+        dummy.updateMatrix();
+        sakTrunks.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(sc.x, sc.y + 4.8 * sc.s, sc.z);
+        dummy.scale.set(sc.s * 1.25, sc.s * 0.8, sc.s * 1.25);
+        dummy.updateMatrix();
+        sakLeaves.setMatrixAt(idx, dummy.matrix);
+      });
+      sakLeaves.castShadow = true;
+      sakTrunks.computeBoundingSphere();
+      sakLeaves.computeBoundingSphere();
+      group.add(sakTrunks, sakLeaves);
+    }
+
+    // Tokyo Shuto Welcome Gantry (-4365, -1180)
+    {
+      const tgY = freeRoamHeightAt(-4365, -1180);
+      const tSignCanvas = document.createElement('canvas');
+      tSignCanvas.width = 512;
+      tSignCanvas.height = 128;
+      const tCtx = tSignCanvas.getContext('2d')!;
+      tCtx.fillStyle = '#090d16';
+      tCtx.fillRect(0, 0, 512, 128);
+      tCtx.fillStyle = '#ec4899';
+      tCtx.fillRect(0, 108, 512, 20);
+      tCtx.fillStyle = '#22d3ee';
+      tCtx.font = '900 44px "Chakra Petch", sans-serif';
+      tCtx.textAlign = 'center';
+      tCtx.fillText('TOKIO · 東京 SHUTO', 256, 78);
+      const tTex = new THREE.CanvasTexture(tSignCanvas);
+      tTex.colorSpace = THREE.SRGBColorSpace;
+      textures.push(tTex);
+      const tFaceMat = new THREE.MeshBasicMaterial({ map: tTex });
+      materials.push(tFaceMat);
+      const tGantry = new THREE.Group();
+      tGantry.position.set(-4365, tgY, -1180);
+      tGantry.rotation.y = Math.PI / 2;
+      const tpGeo = new THREE.BoxGeometry(0.9, 8.2, 0.9);
+      const tb2Geo = new THREE.BoxGeometry(20, 2.4, 0.8);
+      geometries.push(tpGeo, tb2Geo);
+      const tpL = new THREE.Mesh(tpGeo, stageMat);
+      tpL.position.set(-9.5, 4.1, 0);
+      const tpR = new THREE.Mesh(tpGeo, stageMat);
+      tpR.position.set(9.5, 4.1, 0);
+      const tBan = new THREE.Mesh(tb2Geo, [stageMat, stageMat, stageMat, stageMat, tFaceMat, tFaceMat]);
+      tBan.position.set(0, 7.2, 0);
+      tGantry.add(tpL, tpR, tBan);
+      group.add(tGantry);
+    }
+
+    // ==================== 6e. 10 HIDDEN HARD-TO-FIND EASTER EGGS (NO BEACON RINGS OR MAP PINS) ====================
+    const eggGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      metalness: 0.88,
+      roughness: 0.18,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.35,
+    });
+    const eggChromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.94, roughness: 0.1 });
+    materials.push(eggGoldMat, eggChromeMat);
+
+    HORIZON_EASTER_EGGS.forEach((egg) => {
+      const ey = freeRoamHeightAt(egg.x, egg.z);
+
+      if (egg.id === 'ufo_sandy') {
+        const ufoGrp = new THREE.Group();
+        ufoGrp.position.set(egg.x, ey + 4.2, egg.z);
+        ufoGrp.rotation.z = 0.24;
+        const saucerGeo = new THREE.CylinderGeometry(4.2, 7.6, 1.6, 24);
+        const domeGeo = new THREE.SphereGeometry(3.2, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
+        geometries.push(saucerGeo, domeGeo);
+        const saucer = new THREE.Mesh(saucerGeo, eggChromeMat);
+        const dome = new THREE.Mesh(domeGeo, cyanNeonMat);
+        dome.position.y = 0.7;
+        ufoGrp.add(saucer, dome);
+        group.add(ufoGrp);
+        spinAnimTargets.push({ obj: ufoGrp, axis: 'y', speed: 0.7 });
+      } else if (egg.id === 'monolith_desert') {
+        const monoGeo = new THREE.BoxGeometry(2.2, 13.5, 0.85);
+        const runeGeo = new THREE.BoxGeometry(0.26, 11.2, 0.95);
+        geometries.push(monoGeo, runeGeo);
+        const mono = new THREE.Mesh(monoGeo, eggChromeMat);
+        mono.position.set(egg.x, ey + 6.75, egg.z);
+        mono.rotation.y = 0.45;
+        mono.castShadow = true;
+        const rune = new THREE.Mesh(runeGeo, cyanNeonMat);
+        rune.position.set(egg.x, ey + 6.75, egg.z);
+        rune.rotation.y = 0.45;
+        group.add(mono, rune);
+        colliders?.registerBox(egg.x, egg.z, 1.3, 0.65, 0.45, ey - 2, ey + 15);
+      } else if (egg.id === 'tdi_lublin') {
+        const pedGeo = new THREE.BoxGeometry(4.6, 2.2, 4.6);
+        const tdiSpinGrp = new THREE.Group();
+        tdiSpinGrp.position.set(egg.x, ey + 5.0, egg.z);
+        const snailGeo = new THREE.TorusGeometry(2.0, 0.78, 14, 28);
+        const pipeGeo = new THREE.CylinderGeometry(0.7, 0.7, 3.4, 12);
+        geometries.push(pedGeo, snailGeo, pipeGeo);
+        const ped = new THREE.Mesh(pedGeo, stoneMat);
+        ped.position.set(egg.x, ey + 1.1, egg.z);
+        const snail = new THREE.Mesh(snailGeo, eggGoldMat);
+        const pipe = new THREE.Mesh(pipeGeo, eggGoldMat);
+        pipe.position.set(2.0, 1.0, 0);
+        tdiSpinGrp.add(snail, pipe);
+        group.add(ped, tdiSpinGrp);
+        spinAnimTargets.push({ obj: tdiSpinGrp, axis: 'y', speed: 0.8 });
+        colliders?.registerBox(egg.x, egg.z, 2.4, 2.4, 0, ey - 2, ey + 8);
+      } else if (egg.id === 'la_pacific_idol') {
+        const idolGrp = new THREE.Group();
+        idolGrp.position.set(egg.x, ey, egg.z);
+        const baseGeo = new THREE.CylinderGeometry(3.4, 4.2, 1.6, 12);
+        const shaftGeo = new THREE.CylinderGeometry(1.4, 1.8, 7.5, 10);
+        const starGeo = new THREE.OctahedronGeometry(2.4, 0);
+        geometries.push(baseGeo, shaftGeo, starGeo);
+        const base = new THREE.Mesh(baseGeo, stoneMat);
+        base.position.y = 0.8;
+        const shaft = new THREE.Mesh(shaftGeo, eggGoldMat);
+        shaft.position.y = 5.3;
+        const star = new THREE.Mesh(starGeo, goldNeonMat);
+        star.position.y = 10.6;
+        idolGrp.add(base, shaft, star);
+        group.add(idolGrp);
+        spinAnimTargets.push({ obj: star, axis: 'y', speed: 0.9 });
+        colliders?.registerCircle(egg.x, egg.z, 3.8, ey - 2, ey + 12);
+      } else if (egg.id === 'lake_secret_islet') {
+        const cupGrp = new THREE.Group();
+        cupGrp.position.set(egg.x, ey + 4.4, egg.z);
+        const daisGeo = new THREE.CylinderGeometry(4.2, 5.2, 1.6, 16);
+        const stemGeo = new THREE.CylinderGeometry(0.9, 1.5, 3.2, 12);
+        const bowlGeo = new THREE.CylinderGeometry(3.2, 1.2, 3.8, 16);
+        geometries.push(daisGeo, stemGeo, bowlGeo);
+        const dais = new THREE.Mesh(daisGeo, stoneMat);
+        dais.position.set(egg.x, ey + 0.8, egg.z);
+        const stem = new THREE.Mesh(stemGeo, eggGoldMat);
+        stem.position.y = -1.2;
+        const bowl = new THREE.Mesh(bowlGeo, eggGoldMat);
+        bowl.position.y = 1.6;
+        cupGrp.add(stem, bowl);
+        group.add(dais, cupGrp);
+        spinAnimTargets.push({ obj: cupGrp, axis: 'y', speed: 0.7 });
+        colliders?.registerCircle(egg.x, egg.z, 4.6, ey - 2, ey + 8);
+      } else if (egg.id === 'volcano_crystal') {
+        const crysGrp = new THREE.Group();
+        crysGrp.position.set(egg.x, ey + 6.5, egg.z);
+        const crysGeo = new THREE.OctahedronGeometry(3.8, 0);
+        geometries.push(crysGeo);
+        const crys = new THREE.Mesh(crysGeo, pinkNeonMat);
+        crys.scale.set(0.75, 1.65, 0.75);
+        crysGrp.add(crys);
+        group.add(crysGrp);
+        spinAnimTargets.push({ obj: crysGrp, axis: 'y', speed: 1.1 });
+      } else if (egg.id === 'mountain_peak_axe') {
+        const peakGrp = new THREE.Group();
+        peakGrp.position.set(egg.x, ey, egg.z);
+        const cairnGeo = new THREE.CylinderGeometry(2.2, 3.4, 2.2, 8);
+        const poleGeo = new THREE.CylinderGeometry(0.24, 0.28, 9.5, 8);
+        const pickGeo = new THREE.BoxGeometry(4.2, 0.65, 0.65);
+        geometries.push(cairnGeo, poleGeo, pickGeo);
+        const cairn = new THREE.Mesh(cairnGeo, mtnGraniteMat);
+        cairn.position.y = 1.1;
+        const pole = new THREE.Mesh(poleGeo, eggGoldMat);
+        pole.position.y = 6.2;
+        const pick = new THREE.Mesh(pickGeo, eggGoldMat);
+        pick.position.y = 10.6;
+        pick.rotation.z = 0.22;
+        peakGrp.add(cairn, pole, pick);
+        group.add(peakGrp);
+        colliders?.registerCircle(egg.x, egg.z, 2.8, ey - 2, ey + 11);
+      } else if (egg.id === 'canyon_totem') {
+        const totGrp = new THREE.Group();
+        totGrp.position.set(egg.x, ey, egg.z);
+        const tBaseGeo = new THREE.BoxGeometry(3.8, 2.4, 3.8);
+        const tColGeo = new THREE.CylinderGeometry(1.15, 1.35, 8.2, 8);
+        const tWingGeo = new THREE.BoxGeometry(6.8, 1.1, 0.9);
+        const tHeadGeo = new THREE.OctahedronGeometry(1.75, 0);
+        geometries.push(tBaseGeo, tColGeo, tWingGeo, tHeadGeo);
+        const tBase = new THREE.Mesh(tBaseGeo, stoneMat);
+        tBase.position.y = 1.2;
+        const tCol = new THREE.Mesh(tColGeo, eggGoldMat);
+        tCol.position.y = 6.4;
+        const tWing = new THREE.Mesh(tWingGeo, eggGoldMat);
+        tWing.position.y = 8.4;
+        const tHead = new THREE.Mesh(tHeadGeo, goldNeonMat);
+        tHead.position.y = 11.4;
+        totGrp.add(tBase, tCol, tWing, tHead);
+        group.add(totGrp);
+        colliders?.registerCircle(egg.x, egg.z, 2.4, ey - 2, ey + 12);
+      } else if (egg.id === 'jungle_skull') {
+        const skullGrp = new THREE.Group();
+        skullGrp.position.set(egg.x, ey, egg.z);
+        const altarGeo = new THREE.BoxGeometry(6.2, 2.6, 6.2);
+        const craniumGeo = new THREE.SphereGeometry(2.3, 14, 12);
+        const jawGeo = new THREE.BoxGeometry(2.4, 1.3, 2.4);
+        geometries.push(altarGeo, craniumGeo, jawGeo);
+        const altar = new THREE.Mesh(altarGeo, stoneMat);
+        altar.position.y = 1.3;
+        const cranium = new THREE.Mesh(craniumGeo, eggGoldMat);
+        cranium.position.y = 5.4;
+        const jaw = new THREE.Mesh(jawGeo, eggGoldMat);
+        jaw.position.set(0, 3.8, 0.6);
+        skullGrp.add(altar, cranium, jaw);
+        group.add(skullGrp);
+        spinAnimTargets.push({ obj: cranium, axis: 'y', speed: 0.65 });
+        colliders?.registerBox(egg.x, egg.z, 3.2, 3.2, 0, ey - 2, ey + 8);
+      } else if (egg.id === 'arctic_capsule') {
+        const capGrp = new THREE.Group();
+        capGrp.position.set(egg.x, ey, egg.z);
+        const icePlinthGeo = new THREE.CylinderGeometry(4.0, 5.2, 2.2, 7);
+        const podGeo = new THREE.CylinderGeometry(1.9, 1.9, 5.8, 12);
+        const coreGeo = new THREE.OctahedronGeometry(2.2, 0);
+        geometries.push(icePlinthGeo, podGeo, coreGeo);
+        const icePlinth = new THREE.Mesh(icePlinthGeo, mtnSnowRoofMat);
+        icePlinth.position.y = 1.1;
+        const pod = new THREE.Mesh(podGeo, eggChromeMat);
+        pod.position.y = 5.0;
+        const core = new THREE.Mesh(coreGeo, cyanNeonMat);
+        core.position.y = 9.4;
+        capGrp.add(icePlinth, pod, core);
+        group.add(capGrp);
+        spinAnimTargets.push({ obj: core, axis: 'y', speed: 1.0 });
+        colliders?.registerCircle(egg.x, egg.z, 4.4, ey - 2, ey + 11);
+      }
+    });
+
     // ==================== 7. BIOME FESTIVAL OUTPOSTS (TUNING & CAR SWAP IN EVERY TERRAIN) ====================
     const festPadGeo = new THREE.CircleGeometry(30, 32);
     festPadGeo.rotateX(-Math.PI / 2);
@@ -3518,11 +6526,169 @@ export function buildTrackScene(
       group.add(fGrp);
     });
 
+    // ==================== 8. STREFA DRAGWAY (3.1 KM PRO DRAG STRIP + CHRISTMAS TREE) ====================
+    const dragBaseY = freeRoamHeightAt(HORIZON_DRAG_POS.x, 0);
+    const dragCenterZ = (HORIZON_DRAG_POS.startZ + HORIZON_DRAG_POS.endZ) * 0.5;
+    const dragTotalLen = HORIZON_DRAG_POS.startZ - HORIZON_DRAG_POS.endZ + 60;
+    const dragRoadCanvas = document.createElement('canvas');
+    dragRoadCanvas.width = 512;
+    dragRoadCanvas.height = 512;
+    const dCtx = dragRoadCanvas.getContext('2d')!;
+    dCtx.fillStyle = '#14171d';
+    dCtx.fillRect(0, 0, 512, 512);
+    // Dark rubberized VHT launch grooves for left & right drag lanes
+    dCtx.fillStyle = 'rgba(4, 6, 9, 0.72)';
+    dCtx.fillRect(72, 0, 128, 512);
+    dCtx.fillRect(312, 0, 128, 512);
+    // Outer white boundary lines + center yellow divider
+    dCtx.fillStyle = '#f8fafc';
+    dCtx.fillRect(10, 0, 8, 512);
+    dCtx.fillRect(494, 0, 8, 512);
+    dCtx.fillStyle = '#facc15';
+    dCtx.fillRect(252, 0, 8, 512);
+    const dragRoadTex = new THREE.CanvasTexture(dragRoadCanvas);
+    dragRoadTex.colorSpace = THREE.SRGBColorSpace;
+    dragRoadTex.wrapS = THREE.RepeatWrapping;
+    dragRoadTex.wrapT = THREE.RepeatWrapping;
+    dragRoadTex.repeat.set(1, 64);
+    dragRoadTex.anisotropy = maxAnisotropy;
+    textures.push(dragRoadTex);
+
+    const dragStripMat = new THREE.MeshStandardMaterial({
+      map: dragRoadTex,
+      roughness: 0.62,
+      metalness: 0.1,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    materials.push(dragStripMat);
+
+    const dragStripGeo = new THREE.PlaneGeometry(HORIZON_DRAG_POS.halfWidth * 2, dragTotalLen);
+    dragStripGeo.rotateX(-Math.PI / 2);
+    geometries.push(dragStripGeo);
+    const dragStripMesh = new THREE.Mesh(dragStripGeo, dragStripMat);
+    dragStripMesh.position.set(HORIZON_DRAG_POS.x, dragBaseY + 0.04, dragCenterZ);
+    dragStripMesh.receiveShadow = true;
+    group.add(dragStripMesh);
+
+    // Drag Start Staging Box & Finish Line Checkered Strips
+    const dragStartPadGeo = new THREE.PlaneGeometry(HORIZON_DRAG_POS.halfWidth * 2, 4.5);
+    dragStartPadGeo.rotateX(-Math.PI / 2);
+    const dragGuardGeo = new THREE.BoxGeometry(0.65, 1.15, dragTotalLen);
+    const dragStandGeo = new THREE.BoxGeometry(12, 7.5, 85);
+    const dragTowerGeo = new THREE.BoxGeometry(10, 16, 12);
+    geometries.push(dragStartPadGeo, dragGuardGeo, dragStandGeo, dragTowerGeo);
+
+    const startLineBox = new THREE.Mesh(dragStartPadGeo, goldNeonMat);
+    startLineBox.position.set(HORIZON_DRAG_POS.x, dragBaseY + 0.06, HORIZON_DRAG_POS.startZ);
+    const finishLineBox = new THREE.Mesh(dragStartPadGeo, cyanNeonMat);
+    finishLineBox.position.set(HORIZON_DRAG_POS.x, dragBaseY + 0.06, HORIZON_DRAG_POS.finishZ);
+    group.add(startLineBox, finishLineBox);
+
+    // Concrete Side Barriers flanking Dragway (with collider registration)
+    [-HORIZON_DRAG_POS.halfWidth - 1.2, HORIZON_DRAG_POS.halfWidth + 1.2].forEach((offsetX) => {
+      const gx = HORIZON_DRAG_POS.x + offsetX;
+      const barrier = new THREE.Mesh(dragGuardGeo, curbMat);
+      barrier.position.set(gx, dragBaseY + 0.58, dragCenterZ);
+      barrier.castShadow = true;
+      group.add(barrier);
+      colliders?.registerBox(gx, dragCenterZ, 0.55, dragTotalLen * 0.5, 0, dragBaseY - 2, dragBaseY + 5);
+    });
+
+    // Spectator Grandstands & Race Control Timing Tower alongside Dragway
+    [820, 420, -240, -1720].forEach((sz) => {
+      const gx = HORIZON_DRAG_POS.x + 28;
+      const stand = new THREE.Mesh(dragStandGeo, lonMatSlate);
+      stand.position.set(gx, dragBaseY + 3.75, sz);
+      stand.castShadow = true;
+      group.add(stand);
+      colliders?.registerBox(gx, sz, 6.2, 42.5, 0, dragBaseY - 2, dragBaseY + 12);
+    });
+    const timingTower = new THREE.Mesh(dragTowerGeo, stageMat);
+    timingTower.position.set(HORIZON_DRAG_POS.x + 27, dragBaseY + 8, HORIZON_DRAG_POS.startZ - 26);
+    timingTower.castShadow = true;
+    const timingGlass = new THREE.Mesh(new THREE.BoxGeometry(10.4, 3.2, 12.4), lonMatGlass);
+    geometries.push(timingGlass.geometry);
+    timingGlass.position.set(HORIZON_DRAG_POS.x + 27, dragBaseY + 12.8, HORIZON_DRAG_POS.startZ - 26);
+    group.add(timingTower, timingGlass);
+    colliders?.registerBox(
+      HORIZON_DRAG_POS.x + 27,
+      HORIZON_DRAG_POS.startZ - 26,
+      5.2,
+      6.2,
+      0,
+      dragBaseY - 2,
+      dragBaseY + 18
+    );
+
+    // 5 Overhead Drag Distance & Finish Gantries (Start, 402m, 804m, 1609m, Finish V-Max)
+    const dGantryPillarGeo = new THREE.BoxGeometry(0.85, 8.6, 0.85);
+    const dGantryBeamGeo = new THREE.BoxGeometry(HORIZON_DRAG_POS.halfWidth * 2 + 4.5, 1.6, 0.9);
+    const dStripGeo = new THREE.BoxGeometry(HORIZON_DRAG_POS.halfWidth * 2 + 2.5, 0.38, 1.0);
+    geometries.push(dGantryPillarGeo, dGantryBeamGeo, dStripGeo);
+
+    [
+      { z: HORIZON_DRAG_POS.startZ, accent: goldNeonMat },
+      { z: HORIZON_DRAG_POS.startZ - 402, accent: cyanNeonMat },
+      { z: HORIZON_DRAG_POS.startZ - 804, accent: cyanNeonMat },
+      { z: HORIZON_DRAG_POS.startZ - 1609, accent: pinkNeonMat },
+      { z: HORIZON_DRAG_POS.finishZ, accent: pitGreenMat },
+    ].forEach((dg) => {
+      const gg = new THREE.Group();
+      gg.position.set(HORIZON_DRAG_POS.x, dragBaseY, dg.z);
+      [-HORIZON_DRAG_POS.halfWidth - 2.0, HORIZON_DRAG_POS.halfWidth + 2.0].forEach((px) => {
+        const p = new THREE.Mesh(dGantryPillarGeo, stageMat);
+        p.position.set(px, 4.3, 0);
+        gg.add(p);
+        colliders?.registerCircle(HORIZON_DRAG_POS.x + px, dg.z, 0.7, dragBaseY - 2, dragBaseY + 10);
+      });
+      const beam = new THREE.Mesh(dGantryBeamGeo, stageMat);
+      beam.position.set(0, 8.2, 0);
+      const neon = new THREE.Mesh(dStripGeo, dg.accent);
+      neon.position.set(0, 7.5, 0);
+      gg.add(beam, neon);
+      group.add(gg);
+    });
+
+    // Animated 3D Drag Christmas Tree right at Staging Line (z = 908, x = 2280)
+    const treePostGeo = new THREE.CylinderGeometry(0.18, 0.24, 5.2, 8);
+    const treeBulbGeo = new THREE.SphereGeometry(0.24, 10, 8);
+    geometries.push(treePostGeo, treeBulbGeo);
+    const cTreeGrp = new THREE.Group();
+    cTreeGrp.position.set(HORIZON_DRAG_POS.x, dragBaseY, HORIZON_DRAG_POS.startZ - 12);
+    const cPole = new THREE.Mesh(treePostGeo, stageMat);
+    cPole.position.y = 2.6;
+    cTreeGrp.add(cPole);
+    for (let b = 0; b < 3; b++) {
+      const ambMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.25,
+      });
+      materials.push(ambMat);
+      const amb = new THREE.Mesh(treeBulbGeo, ambMat);
+      amb.position.set(0, 4.2 - b * 0.58, 0.22);
+      cTreeGrp.add(amb);
+      dragTreeLamps.amber.push(amb);
+    }
+    const grnMat = new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      emissive: 0x22c55e,
+      emissiveIntensity: 0.25,
+    });
+    materials.push(grnMat);
+    const grn = new THREE.Mesh(treeBulbGeo, grnMat);
+    grn.position.set(0, 2.35, 0.22);
+    cTreeGrp.add(grn);
+    dragTreeLamps.green.push(grn);
+    group.add(cTreeGrp);
+
     // Autumn Birch, Golden Oak & Highland Pine trees scattered naturally across Highland Zones
     const hTrees: { x: number; y: number; z: number; scale: number; tint: THREE.Color }[] = [];
-    for (let i = 0; i < 950; i++) {
-      const rx = -2100 + Math.random() * 4400;
-      const rz = -2350 + Math.random() * 4850;
+    for (let i = 0; i < 1200; i++) {
+      const rx = -3800 + Math.random() * 7600;
+      const rz = -4100 + Math.random() * 7900;
       const b = freeRoamBiomeAt(rx, rz);
       if (b !== 'highlands') continue;
       if (rx >= -625 && rx <= -240 && rz >= -625 && rz <= -265) continue;
@@ -3574,6 +6740,7 @@ export function buildTrackScene(
         dummy.updateMatrix();
         cUpper.setMatrixAt(idx, dummy.matrix);
         cUpper.setColorAt(idx, tp.tint);
+        colliders?.registerCircle(tp.x, tp.z, 0.65 * tp.scale, tp.y, tp.y + 8 * tp.scale);
       });
       cLower.castShadow = true;
       cUpper.castShadow = true;
@@ -3583,20 +6750,20 @@ export function buildTrackScene(
       group.add(trunks, cLower, cUpper);
     }
 
-    // Perimeter Giant Mountain Ridge surrounding Ultra-Mega 8.4 km World
-    const mtnGeo = new THREE.ConeGeometry(240, 320, 6);
+    // Perimeter Giant Mountain Ridge surrounding Ultra-Mega ~12-13 km World
+    const mtnGeo = new THREE.ConeGeometry(290, 390, 6);
     const mtnMat = new THREE.MeshStandardMaterial({ color: 0x3b4840, roughness: 0.94, flatShading: true });
     geometries.push(mtnGeo);
     materials.push(mtnMat);
-    const MTN_COUNT = 72;
+    const MTN_COUNT = 84;
     const mountains = new THREE.InstancedMesh(mtnGeo, mtnMat, MTN_COUNT);
     for (let i = 0; i < MTN_COUNT; i++) {
       const ang = (i / MTN_COUNT) * Math.PI * 2;
-      const r = 4550 + (Math.random() - 0.5) * 280;
-      const hScale = 0.85 + Math.random() * 1.2;
+      const r = 6350 + (Math.random() - 0.5) * 350;
+      const hScale = 0.9 + Math.random() * 1.25;
       const mx = Math.cos(ang) * r;
       const mz = Math.sin(ang) * r;
-      dummy.position.set(mx, freeRoamHeightAt(mx, mz) + 85 * hScale, mz);
+      dummy.position.set(mx, freeRoamHeightAt(mx, mz) + 95 * hScale, mz);
       dummy.rotation.set(0, Math.random() * Math.PI, 0);
       dummy.scale.set(1.0 + Math.random() * 0.7, hScale, 1.0 + Math.random() * 0.7);
       dummy.updateMatrix();
@@ -3614,7 +6781,7 @@ export function buildTrackScene(
     group.add(mountains);
 
     // Volumetric 3D Overhead Cloud Clusters drifting across the gigantic world
-    const cloudPuffGeo = new THREE.DodecahedronGeometry(38, 1);
+    const cloudPuffGeo = new THREE.DodecahedronGeometry(42, 1);
     const cloudMat = new THREE.MeshStandardMaterial({
       color: 0xf8fafc,
       roughness: 0.98,
@@ -3624,11 +6791,11 @@ export function buildTrackScene(
     });
     geometries.push(cloudPuffGeo);
     materials.push(cloudMat);
-    for (let c = 0; c < 36; c++) {
+    for (let c = 0; c < 44; c++) {
       const cg = new THREE.Group();
-      const cx0 = -3800 + Math.random() * 7600;
-      const cz0 = -3600 + Math.random() * 7200;
-      const cy0 = 290 + Math.random() * 140;
+      const cx0 = -5200 + Math.random() * 10400;
+      const cz0 = -5000 + Math.random() * 10000;
+      const cy0 = 330 + Math.random() * 165;
       cg.position.set(cx0, cy0, cz0);
       for (let p = 0; p < 4; p++) {
         const puff = new THREE.Mesh(cloudPuffGeo, cloudMat);
@@ -3637,7 +6804,281 @@ export function buildTrackScene(
         cg.add(puff);
       }
       group.add(cg);
-      cloudDriftTargets.push({ mesh: cg, minX: -4600, maxX: 4600, speed: 5.5 + (c % 5) * 2.2 });
+      cloudDriftTargets.push({ mesh: cg, minX: -5600, maxX: 5600, speed: 6.5 + (c % 5) * 2.2 });
+    }
+
+    // ==================== REGISTER SOLID WORLD COLLIDERS (ZERO CLIPPING) ====================
+    if (colliders) {
+      // Main Festival stage deck
+      colliders.registerBox(-45, -96, 12.4, 5.4, 0, -5, 14);
+      // Viaduct piers at (-250, -340) rot 0.42
+      const vCos = Math.cos(0.42);
+      const vSin = Math.sin(0.42);
+      for (let p = -68; p <= 68; p += 17) {
+        const px = -250 + p * vCos;
+        const pz = -340 - p * vSin;
+        const py = freeRoamHeightAt(px, pz);
+        colliders.registerBox(px, pz, 2.7, 3.6, 0.42, py - 4, py + 24);
+      }
+      // Edinburgh Castle, Scott Monument, St Giles Cathedral & Highland Castle
+      colliders.registerCircle(-502, -498, 25, edCastleY - 5, edCastleY + 34);
+      colliders.registerBox(-382, -438, 5.4, 5.4, 0, scottY - 2, scottY + 36);
+      colliders.registerBox(-460, -386, 12.2, 6.7, 0, kirkY - 2, kirkY + 28);
+      colliders.registerBox(355, -25, 10.2, 10.2, 0, castleY - 4, castleY + 28);
+
+      // Parked cars & perimeter curbs in Parking zones
+      HORIZON_PARKING_ZONES.forEach((pz, pIdx) => {
+        const py = freeRoamHeightAt(pz.x, pz.z);
+        const stallCount = 8;
+        const stallW = (pz.w * 0.9) / stallCount;
+        for (let s = 0; s < stallCount; s++) {
+          if ((s + pIdx) % 2 === 0) continue;
+          const sx = pz.x - pz.w * 0.45 + (s + 0.5) * stallW;
+          const rowZ = pz.z + (s % 3 === 0 ? pz.d * 0.36 : -pz.d * 0.36);
+          colliders.registerBox(sx, rowZ, 1.0, 2.1, 0, py - 2, py + 3);
+        }
+      });
+
+      // Residential Blocks & Suburban Houses
+      blockSpecs.forEach((bs) => {
+        if (!isClearForBuilding(bs.x, bs.z, 13)) return;
+        const by = freeRoamHeightAt(bs.x, bs.z);
+        colliders.registerBox(bs.x, bs.z, bs.w * 0.5, bs.d * 0.5, bs.rot, by - 2, by + bs.h + 2);
+      });
+      houseCoords.forEach(([hx, hz, rot]) => {
+        if (!isClearForBuilding(hx, hz, 9)) return;
+        const hy = freeRoamHeightAt(hx, hz);
+        colliders.registerBox(hx, hz, 5.3, 4.4, rot, hy - 2, hy + 9);
+      });
+
+      // Wind Turbines
+      [
+        [-1460, -520],
+        [-1520, -140],
+        [-1490, 220],
+        [-1420, 580],
+      ].forEach(([wx, wz]) => {
+        const wy = freeRoamHeightAt(wx, wz);
+        colliders.registerCircle(wx, wz, 1.2, wy - 2, wy + 36);
+      });
+
+      // London Landmarks & Skyscrapers (Tower Bridge piers leave central x=1550 lane completely clear!)
+      [-26, 26].forEach((tz) => {
+        [-11.5, 11.5].forEach((tx) => {
+          colliders.registerBox(1550 + tx, -1840 + tz, 4.9, 5.6, 0, lonBaseY - 4, lonBaseY + 54);
+        });
+      });
+      colliders.registerBox(1465, -2060, 5.8, 5.8, 0, lonBaseY - 4, lonBaseY + 90);
+      colliders.registerBox(1431, -2056, 29, 10.2, 0, lonBaseY - 4, lonBaseY + 22);
+      colliders.registerCircle(1735, -2025, 16, lonBaseY - 4, lonBaseY + 170);
+      colliders.registerBox(1325, -1935, 2.5, 8.5, 0, lonBaseY - 4, lonBaseY + 50);
+      lonBuildings.forEach(([bx, bz, w, h, d]) => {
+        const by = freeRoamHeightAt(bx, bz);
+        colliders.registerBox(bx, bz, w * 0.5, d * 0.5, 0, by - 2, by + h + 2);
+      });
+      [
+        [1495, -2142, Math.PI / 2],
+        [1618, -2158, -Math.PI / 2],
+        [1542, -2245, 0],
+      ].forEach(([bx, bz, ry]) => {
+        const by = freeRoamHeightAt(bx, bz);
+        colliders.registerBox(bx, bz, 1.35, 4.95, ry, by - 2, by + 5);
+      });
+      [
+        [1485, -2120],
+        [1520, -2120],
+        [1585, -2120],
+        [1640, -2120],
+      ].forEach(([px, pz]) => {
+        const py = freeRoamHeightAt(px, pz);
+        colliders.registerBox(px, pz, 0.65, 0.65, 0, py - 2, py + 4);
+      });
+
+      // Desert & Sandy Shores
+      colliders.registerBox(HORIZON_AIRSTRIP_POS.x - 165, HORIZON_AIRSTRIP_POS.z - 42, 21, 18, 0, airBaseY - 2, airBaseY + 20);
+      colliders.registerBox(-2075, 953, 8.2, 5.2, 0, ssBaseY - 2, ssBaseY + 8);
+      colliders.registerBox(-2240, 975, 18, 6.2, 0, ssBaseY - 2, ssBaseY + 10);
+      colliders.registerBox(-2252, 992, 6.2, 12.2, 0, ssBaseY - 2, ssBaseY + 10);
+      [
+        [-3.5, -3.5],
+        [3.5, -3.5],
+        [-3.5, 3.5],
+        [3.5, 3.5],
+      ].forEach(([lx, lz]) => {
+        colliders.registerCircle(-2150 + lx, 1145 + lz, 0.75, ssBaseY - 2, ssBaseY + 22);
+      });
+      desertBuildings.forEach(([bx, bz, rot, kind]) => {
+        const by = freeRoamHeightAt(bx, bz);
+        if (kind === 'trailer') colliders.registerBox(bx, bz, 7.1, 2.4, rot, by - 2, by + 5);
+        else if (kind === 'outpost') colliders.registerBox(bx, bz, 8.1, 7.1, rot, by - 2, by + 8);
+        else colliders.registerBox(bx, bz, 5.3, 4.4, rot, by - 2, by + 7);
+      });
+      [
+        [-2760, 720, 0.4],
+        [-2450, 1680, -0.5],
+        [-1820, 1420, 0.85],
+      ].forEach(([ax, az, rot]) => {
+        const ay = freeRoamHeightAt(ax, az);
+        const cA = Math.cos(rot);
+        const sA = Math.sin(rot);
+        colliders.registerBox(ax - 10.5 * cA, az + 10.5 * sA, 3.6, 3.6, rot, ay - 2, ay + 22);
+        colliders.registerBox(ax + 10.5 * cA, az - 10.5 * sA, 3.6, 3.6, rot, ay - 2, ay + 22);
+      });
+      cactiCoords.forEach((c) => {
+        colliders.registerCircle(c.x, c.z, 0.55 * c.s, c.y, c.y + 5 * c.s);
+      });
+
+      // Jungle & Dzbenin
+      colliders.registerBox(2385, 1140, 21, 21, 0, freeRoamHeightAt(2385, 1140) - 2, freeRoamHeightAt(2385, 1140) + 24);
+      dzHutCoords.forEach(([hx, hz, rot]) => {
+        const hy = freeRoamHeightAt(hx, hz);
+        colliders.registerBox(hx, hz, 4.7, 3.9, rot, hy - 2, hy + 9);
+      });
+      colliders.registerCircle(HORIZON_DZBENIN_POS.x - 9, HORIZON_DZBENIN_POS.z, 0.7, dzBaseY - 2, dzBaseY + 10);
+      colliders.registerCircle(HORIZON_DZBENIN_POS.x + 9, HORIZON_DZBENIN_POS.z, 0.7, dzBaseY - 2, dzBaseY + 10);
+
+      // Canyon rocks & Arch piers
+      for (let c = 0; c < 34; c++) {
+        const t = 0.08 + (c / 34) * 0.84;
+        const side = c % 2 === 0 ? 1 : -1;
+        const cx = -1920 + 980 * t + side * (22 + (c % 3) * 10);
+        const cz = 1800 + 270 * t + Math.sin(t * Math.PI * 2) * 38 + side * (56 + (c % 4) * 14);
+        const cy = freeRoamHeightAt(cx, cz);
+        colliders.registerCircle(cx, cz, 8.5, cy - 2, cy + 28);
+      }
+      [
+        [-1690, 1892, 1.32],
+        [-1360, 1945, 1.28],
+      ].forEach(([ax, az, rot]) => {
+        const ay = freeRoamHeightAt(ax, az);
+        const cA = Math.cos(rot);
+        const sA = Math.sin(rot);
+        colliders.registerBox(ax - 14.5 * cA, az + 14.5 * sA, 3.6, 3.6, rot, ay - 2, ay + 24);
+        colliders.registerBox(ax + 14.5 * cA, az - 14.5 * sA, 3.6, 3.6, rot, ay - 2, ay + 24);
+      });
+
+      // Arequipa Cathedral, Fountain, Portales & Colonial Houses
+      colliders.registerCircle(HORIZON_AREQUIPA_POS.x, HORIZON_AREQUIPA_POS.z, 9.2, arBaseY - 2, arBaseY + 8);
+      colliders.registerBox(HORIZON_AREQUIPA_POS.x, HORIZON_AREQUIPA_POS.z - 64, 29, 9.2, 0, arBaseY - 2, arBaseY + 42);
+      [
+        [HORIZON_AREQUIPA_POS.x - 66, HORIZON_AREQUIPA_POS.z, Math.PI / 2],
+        [HORIZON_AREQUIPA_POS.x + 66, HORIZON_AREQUIPA_POS.z, Math.PI / 2],
+        [HORIZON_AREQUIPA_POS.x - 36, HORIZON_AREQUIPA_POS.z + 52, 0],
+        [HORIZON_AREQUIPA_POS.x + 36, HORIZON_AREQUIPA_POS.z + 52, 0],
+      ].forEach(([px, pz, rot]) => {
+        colliders.registerBox(px, pz, 18, 7.2, rot, arBaseY - 2, arBaseY + 12);
+      });
+      [
+        [310, 2120, 0.2],
+        [310, 2260, 0],
+        [530, 2280, 0.3],
+        [530, 2060, -0.2],
+        [340, 2365, 0.1],
+        [495, 2380, -0.15],
+        [255, 2245, 1.57],
+        [585, 2135, 1.57],
+      ].forEach(([hx, hz, rot]) => {
+        if (!isClearForBuilding(hx, hz, 9)) return;
+        const hy = freeRoamHeightAt(hx, hz);
+        colliders.registerBox(hx, hz, 8.1, 6.6, rot, hy - 2, hy + 10);
+      });
+
+      // Lublin Landmarks, Gate & Buildings
+      colliders.registerBox(HORIZON_LUBLIN_POS.x + 88, HORIZON_LUBLIN_POS.z - 66, 22, 8.5, 0, lubBaseY - 2, lubBaseY + 20);
+      colliders.registerBox(HORIZON_LUBLIN_POS.x + 104, HORIZON_LUBLIN_POS.z - 48, 8.5, 22, 0, lubBaseY - 2, lubBaseY + 20);
+      colliders.registerCircle(HORIZON_LUBLIN_POS.x + 72, HORIZON_LUBLIN_POS.z - 46, 7.4, lubBaseY - 2, lubBaseY + 38);
+      [-9.5, 9.5].forEach((gz) => {
+        colliders.registerBox(HORIZON_LUBLIN_POS.x - 56, HORIZON_LUBLIN_POS.z + gz, 3.8, 4.9, 0, lubBaseY - 2, lubBaseY + 26);
+      });
+      lubBuildings.forEach(([bx, bz, w, h, d, rot]) => {
+        const by = freeRoamHeightAt(bx, bz);
+        colliders.registerBox(bx, bz, w * 0.5, d * 0.5, rot, by - 2, by + h + 2);
+      });
+
+      // Los Angeles Skyscrapers & Pier Stand
+      colliders.registerCircle(-3620, 2860, 22, laBaseY - 2, laBaseY + 185);
+      colliders.registerBox(-4165, 3045, 2.4, 2.4, 0, laBaseY - 2, laBaseY + 30);
+      laBuildings.forEach(([bx, bz, w, h, d]) => {
+        const by = freeRoamHeightAt(bx, bz);
+        colliders.registerBox(bx, bz, w * 0.5, d * 0.5, 0, by - 2, by + h + 2);
+      });
+
+      // Mountains & Miasto w Górach Landmarks, Chalets, Gondola, Spruce Trunks & Granite Boulders
+      colliders.registerBox(mtnHallX, mtnHallZ, 14.2, 9.2, 0, mtnHallY - 2, mtnHallY + 40);
+      colliders.registerBox(gondolaStart.x, gondolaStart.z, 8.2, 7.2, 0, gondolaStart.y - 2, gondolaStart.y + 16);
+      pylonSpecs.forEach(([px, pz]) => {
+        const py = freeRoamHeightAt(px, pz);
+        colliders.registerCircle(px, pz, 1.5, py - 2, py + 24);
+      });
+      mtnBuildings.forEach(([bx, bz, w, h, d, rot]) => {
+        if (!isClearForBuilding(bx, bz, 9.5)) return;
+        const by = freeRoamHeightAt(bx, bz);
+        colliders.registerBox(bx, bz, w * 0.5 + 0.4, d * 0.5 + 0.4, rot, by - 2, by + h + 8);
+      });
+      mtnTrees.forEach((tp) => {
+        colliders.registerCircle(tp.x, tp.z, 0.65 * tp.scale, tp.y - 1, tp.y + 8 * tp.scale);
+      });
+      mtnBoulderSpecs.forEach((rb) => {
+        colliders.registerCircle(rb.x, rb.z, rb.r, rb.y - 2, rb.y + rb.sy * 2.8);
+      });
+
+      // Moscow Kremlin, Cathedral & Skyscrapers
+      kremlinWallSegs.forEach((ws) => {
+        colliders.registerBox(ws.x, ws.z, ws.w * 0.5, ws.d * 0.5, 0, mscBaseY - 2, mscBaseY + ws.h + 2);
+      });
+      colliders.registerBox(3494, -2702, 5.6, 5.6, 0, mscBaseY - 2, mscBaseY + 58);
+      colliders.registerBox(3628, -2718, 14.2, 14.2, 0, mscBaseY - 2, mscBaseY + 44);
+      mscTowers.forEach(([bx, bz, w, h, d], idx) => {
+        const by = freeRoamHeightAt(bx, bz);
+        colliders.registerBox(bx, bz, w * 0.5, d * 0.5, idx === 0 ? 0.25 : 0, by - 2, by + h + 2);
+      });
+      [-9.5, 9.5].forEach((oz) => {
+        colliders.registerCircle(3320, -2650 + oz, 0.75, mscBaseY - 2, mscBaseY + 10);
+      });
+
+      // Tokyo Tower, Torii Gate Pillars (center open!), Pagoda, Skyscrapers & Sakura
+      [
+        [-10.5, -10.5],
+        [10.5, -10.5],
+        [-10.5, 10.5],
+        [10.5, 10.5],
+      ].forEach(([lx, lz]) => {
+        colliders.registerBox(-3990 + lx, -1305 + lz, 2.9, 2.9, 0, tkyBaseY - 2, tkyBaseY + 55);
+      });
+      colliders.registerCircle(-4120 - 9.2, -1090, 1.2, tkyBaseY - 2, tkyBaseY + 14);
+      colliders.registerCircle(-4120 + 9.2, -1090, 1.2, tkyBaseY - 2, tkyBaseY + 14);
+      colliders.registerBox(-4265, -1295, 5.2, 5.2, 0, tkyBaseY - 2, tkyBaseY + 38);
+      tkyBuildings.forEach(([bx, bz, w, h, d]) => {
+        if (!isClearForBuilding(bx, bz, 16)) return;
+        const by = freeRoamHeightAt(bx, bz);
+        colliders.registerBox(bx, bz, w * 0.5, d * 0.5, 0, by - 2, by + h + 2);
+      });
+      sakuraCoords.forEach((sc) => {
+        colliders.registerCircle(sc.x, sc.z, 0.65 * sc.s, sc.y - 1, sc.y + 8 * sc.s);
+      });
+      [-9.5, 9.5].forEach((oz) => {
+        colliders.registerCircle(-4365, -1180 + oz, 0.75, tkyBaseY - 2, tkyBaseY + 10);
+      });
+
+      // Festival Service Bays & Welcome Arch Pillars (trigger ring in front stays open!)
+      HORIZON_FESTIVALS.forEach((f) => {
+        if (f.id === 'fest_highlands') return;
+        const fy = freeRoamHeightAt(f.x, f.z);
+        const sY = Math.sin(f.yaw);
+        const cY = Math.cos(f.yaw);
+        // local (0, -21) -> world (x - 21*sY, z - 21*cY)
+        colliders.registerBox(f.x - 21 * sY, f.z - 21 * cY, 10.1, 4.8, f.yaw, fy - 2, fy + 8);
+        // Arch pillars at local (±10.5, -14)
+        [-10.5, 10.5].forEach((lx) => {
+          colliders.registerCircle(
+            f.x + lx * cY - 14 * sY,
+            f.z - lx * sY - 14 * cY,
+            0.7,
+            fy - 2,
+            fy + 9
+          );
+        });
+      });
     }
   } else if (isHighway) {
     // Shuto Revival Project: Multi-lane Expressway Asphalt with damp sheen + Concrete Viaduct Walls
@@ -4750,7 +8191,10 @@ export function buildTrackScene(
   const startRight = s0.pos.clone().addScaledVector(s0.normal, -def.roadHalfWidth);
 
   const update =
-    spinAnimTargets.length > 0 || cloudDriftTargets.length > 0 || ashDriftTargets.length > 0
+    spinAnimTargets.length > 0 ||
+    cloudDriftTargets.length > 0 ||
+    ashDriftTargets.length > 0 ||
+    dragTreeLamps.amber.length > 0
       ? (dt: number) => {
           for (let i = 0; i < spinAnimTargets.length; i++) {
             const st = spinAnimTargets[i];
@@ -4771,6 +8215,19 @@ export function buildTrackScene(
               ad.mesh.position.y = ad.baseY;
             }
           }
+          if (dragTreeLamps.amber.length > 0) {
+            dragTreeLamps.timer = (dragTreeLamps.timer + dt) % 4.0;
+            const t = dragTreeLamps.timer;
+            dragTreeLamps.amber.forEach((m, idx) => {
+              const mat = m.material as THREE.MeshStandardMaterial;
+              const on = t >= 0.6 + idx * 0.5 && t < 2.25;
+              mat.emissiveIntensity = on ? 3.0 : 0.15;
+            });
+            dragTreeLamps.green.forEach((m) => {
+              const mat = m.material as THREE.MeshStandardMaterial;
+              mat.emissiveIntensity = t >= 2.2 && t < 3.6 ? 3.5 : 0.15;
+            });
+          }
         }
       : undefined;
 
@@ -4779,6 +8236,7 @@ export function buildTrackScene(
     samples,
     roadHalfWidth: def.roadHalfWidth,
     barrierDist: def.barrierDist,
+    colliders,
     update,
     minimapData: {
       trackId: def.id,
@@ -4789,11 +8247,21 @@ export function buildTrackScene(
       testZonePos: isHorizon ? HORIZON_TEST_POS : undefined,
       edinburghPos: isHorizon ? HORIZON_EDINBURGH_POS : undefined,
       londonPos: isHorizon ? HORIZON_LONDON_POS : undefined,
+      lublinPos: isHorizon ? HORIZON_LUBLIN_POS : undefined,
+      losAngelesPos: isHorizon ? HORIZON_LOS_ANGELES_POS : undefined,
+      lakePos: isHorizon ? HORIZON_LAKE_POS : undefined,
       sandyShoresPos: isHorizon ? HORIZON_SANDY_SHORES_POS : undefined,
       dzbeninPos: isHorizon ? HORIZON_DZBENIN_POS : undefined,
       arequipaPos: isHorizon ? HORIZON_AREQUIPA_POS : undefined,
       volcanoPos: isHorizon ? HORIZON_VOLCANO_POS : undefined,
       canyonPos: isHorizon ? HORIZON_CANYON_POS : undefined,
+      mountainsPos: isHorizon ? HORIZON_MOUNTAINS_POS : undefined,
+      mountainCityPos: isHorizon ? HORIZON_MOUNTAIN_CITY_POS : undefined,
+      moscowPos: isHorizon ? HORIZON_MOSCOW_POS : undefined,
+      tokyoPos: isHorizon ? HORIZON_TOKYO_POS : undefined,
+      dragZonePos: isHorizon
+        ? { x: HORIZON_DRAG_POS.x, startZ: HORIZON_DRAG_POS.startZ, finishZ: HORIZON_DRAG_POS.finishZ }
+        : undefined,
       festivals: isHorizon
         ? HORIZON_FESTIVALS.map(({ id, label, biome, short, x, z }) => ({
             id,
@@ -4804,6 +8272,7 @@ export function buildTrackScene(
             z,
           }))
         : undefined,
+      easterEggs: undefined,
       parkingZones: isHorizon ? HORIZON_PARKING_ZONES.map(({ x, z }) => ({ x, z })) : undefined,
       ramps: isHorizon ? minimapRamps : undefined,
       startLine: {

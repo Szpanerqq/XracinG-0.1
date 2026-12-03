@@ -20,7 +20,7 @@ export function getPaddedWorldBounds(trackData: MinimapTrackData): {
   maxZ: number;
   span: number;
 } {
-  const pad = trackData.isFreeRoam ? 750 : 90;
+  const pad = trackData.isFreeRoam ? 950 : 90;
   const rawMinX = trackData.minX - pad;
   const rawMaxX = trackData.maxX + pad;
   const rawMinZ = trackData.minZ - pad;
@@ -44,7 +44,7 @@ export function getHorizonTerrainRaster(trackData: MinimapTrackData): CachedTerr
     return cachedRaster;
   }
 
-  const res = 560;
+  const res = 640;
   const canvas = document.createElement('canvas');
   canvas.width = res;
   canvas.height = res;

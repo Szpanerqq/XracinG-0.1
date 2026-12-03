@@ -20,6 +20,7 @@ import {
   loadControlBindings,
   sampleDriverInput,
   type ControlBindings,
+  type DriverInput,
   type GamepadButtonAction,
   type KeyAction,
 } from './input';
@@ -36,6 +37,7 @@ import {
   buildTrackScene,
   freeRoamBiomeAt,
   freeRoamHeightAt,
+  HORIZON_EASTER_EGGS,
   HORIZON_FESTIVALS,
   type BuiltTrack,
 } from './tracks';
@@ -69,7 +71,7 @@ function createSkyDome(): {
     sunGlow: { value: 0.25 },
     sunDir: { value: new THREE.Vector3(0.45, 0.35, -0.82).normalize() },
   };
-  const geo = new THREE.SphereGeometry(9500, 28, 18);
+  const geo = new THREE.SphereGeometry(15500, 28, 18);
   const mat = new THREE.ShaderMaterial({
     uniforms,
     side: THREE.BackSide,
@@ -199,6 +201,19 @@ export class SceneManager {
   private paused = false;
   private cameraMode = 0;
   private keys: Record<string, boolean> = {};
+  private touchInput: {
+    throttle: number;
+    brake: number;
+    steer: number;
+    handbrake: number;
+    steerActive: boolean;
+  } = {
+    throttle: 0,
+    brake: 0,
+    steer: 0,
+    handbrake: 0,
+    steerActive: false,
+  };
 
   private camSmoothPos = new THREE.Vector3(0, 4, 8);
   private camSmoothLook = new THREE.Vector3(0, 1, 0);
@@ -215,12 +230,17 @@ export class SceneManager {
   private lastHudEmit = 0;
   private frameId = 0;
   private disposed = false;
+  private discoveredEggs = new Set<string>();
+  private lastDiscoveredEggLabel: string | null = null;
+  private eggToastUntil = 0;
 
   private onTelemetry: (data: TelemetryData) => void;
   private onPauseToggle: () => void;
   private onHudToggle?: () => void;
   private onMapToggle?: () => void;
   private onFestivalOpen?: () => void;
+  private onRadioNextStation?: () => void;
+  private onRadioNextTrack?: () => void;
   private onContextLost: (lost: boolean) => void;
   private onMinimapReady: (data: MinimapTrackData) => void;
 
@@ -233,6 +253,8 @@ export class SceneManager {
       onHudToggle?: () => void;
       onMapToggle?: () => void;
       onFestivalOpen?: () => void;
+      onRadioNextStation?: () => void;
+      onRadioNextTrack?: () => void;
       onContextLost: (lost: boolean) => void;
       onMinimapReady: (data: MinimapTrackData) => void;
     }
@@ -248,6 +270,8 @@ export class SceneManager {
     this.onHudToggle = callbacks.onHudToggle;
     this.onMapToggle = callbacks.onMapToggle;
     this.onFestivalOpen = callbacks.onFestivalOpen;
+    this.onRadioNextStation = callbacks.onRadioNextStation;
+    this.onRadioNextTrack = callbacks.onRadioNextTrack;
     this.onContextLost = callbacks.onContextLost;
     this.onMinimapReady = callbacks.onMinimapReady;
 
@@ -282,7 +306,7 @@ export class SceneManager {
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(62, w / h, 0.1, 12000);
+    this.camera = new THREE.PerspectiveCamera(62, w / h, 0.1, 22000);
 
     // Atmospheric gradient sky dome
     this.skyDome = createSkyDome();
@@ -434,23 +458,44 @@ export class SceneManager {
   }
 
   private pickAiCarId(playerCarId: CarId): CarId {
-    if (playerCarId === 'gt3rs') return 'senna';
-    if (playerCarId === 'raptor') return 'dakar';
-    if (playerCarId === 'lfa') return 'senna';
-    if (playerCarId === 'r34') return 'supra';
-    if (playerCarId === 'dakar') return 'subaru';
-    if (playerCarId === 'monster') return 'subaru';
-    if (playerCarId === 'f40') return 'senna';
-    if (playerCarId === 'supra') return 'silvia';
-    if (playerCarId === 'm3e30') return 'alfa';
-    if (playerCarId === 'subaru') return 'quattro';
-    if (playerCarId === 'quattro') return 'subaru';
-    if (playerCarId === 'silvia') return 'supra';
-    if (playerCarId === 'abarth') return 'alfa';
-    if (playerCarId === 'alfa') return 'm3e30';
-    if (playerCarId === 'senna') return 'f40';
-    if (playerCarId === 'f1') return 'senna';
-    return 'silvia';
+    const rivals: Record<CarId, CarId> = {
+      hyper2000: 'chiron_ss',
+      chiron_ss: 'jesko',
+      jesko: 'chiron_ss',
+      svj: 'senna',
+      rx7: 'z350',
+      z350: 'rx7',
+      nsx: 'supra',
+      evo9: 'subaru',
+      viper_acr: 'amg_gt',
+      amg_gt: 'viper_acr',
+      gt500: 'charger_drag',
+      c8z: 'gt3rs',
+      rs6: 'm3e30',
+      g63_4x4: 'raptor',
+      niva_rally: 'quattro',
+      trackhawk: 'raptor',
+      charger_drag: 'gtr_drag',
+      gtr_drag: 'charger_drag',
+      gt3rs: 'c8z',
+      raptor: 'g63_4x4',
+      lfa: 'svj',
+      r34: 'supra',
+      dakar: 'niva_rally',
+      monster: 'g63_4x4',
+      f40: 'senna',
+      supra: 'rx7',
+      m3e30: 'rs6',
+      subaru: 'evo9',
+      quattro: 'evo9',
+      silvia: 'z350',
+      passat: 'rs6',
+      abarth: 'alfa',
+      alfa: 'm3e30',
+      senna: 'svj',
+      f1: 'jesko',
+    };
+    return rivals[playerCarId] ?? 'silvia';
   }
 
   private loadCarModels(carId: CarId, preservePosition = false): void {
@@ -500,7 +545,7 @@ export class SceneManager {
       this.scene.background = new THREE.Color(0x8ab8e2);
       this.scene.fog = new THREE.FogExp2(
         0x9ec5e6,
-        isHighway ? 0.0007 : isHorizon ? 0.00028 : 0.00125
+        isHighway ? 0.0007 : isHorizon ? 0.00021 : 0.00125
       );
       this.skyDome.uniforms.topColor.value.setHex(0x285ea8);
       this.skyDome.uniforms.horizonColor.value.setHex(0x9ec5e6);
@@ -528,7 +573,7 @@ export class SceneManager {
       this.scene.background = new THREE.Color(0xd97b59);
       this.scene.fog = new THREE.FogExp2(
         0xc46b54,
-        isHighway ? 0.0009 : isHorizon ? 0.00044 : 0.0016
+        isHighway ? 0.0009 : isHorizon ? 0.00034 : 0.0016
       );
       this.skyDome.uniforms.topColor.value.setHex(0x2d244e);
       this.skyDome.uniforms.horizonColor.value.setHex(0xe28354);
@@ -555,7 +600,7 @@ export class SceneManager {
       this.scene.background = new THREE.Color(0x070b14);
       this.scene.fog = new THREE.FogExp2(
         0x090e1a,
-        isHighway ? 0.0013 : isHorizon ? 0.00066 : 0.003
+        isHighway ? 0.0013 : isHorizon ? 0.00054 : 0.003
       );
       this.skyDome.uniforms.topColor.value.setHex(0x040710);
       this.skyDome.uniforms.horizonColor.value.setHex(
@@ -642,11 +687,16 @@ export class SceneManager {
 
   public setPaused(paused: boolean): void {
     this.paused = paused;
+    if (paused) {
+      this.resetTouchInput();
+    }
   }
 
   public exitToMenu(): void {
     this.inGame = false;
     this.paused = false;
+    this.eggToastUntil = 0;
+    this.resetTouchInput();
     this.resetCar();
   }
 
@@ -968,18 +1018,20 @@ export class SceneManager {
     this.playerModel.brakeLightMat.emissive.setHex(braking ? 0xff1111 : 0x1a0000);
     this.playerModel.brakeLightMat.emissiveIntensity = braking ? 2.4 : 0.3;
 
-    if (car.flameTimer > 0) {
-      car.flameTimer -= dt;
+    const isJetThrottle = this.currentCarId === 'hyper2000' && car.throttle > 0.25 && this.inGame;
+    if (car.flameTimer > 0 || isJetThrottle) {
+      if (car.flameTimer > 0) car.flameTimer -= dt;
       const flameBoost = getTunedCarMetrics(
         CARS[this.currentCarId],
         this.config.tuning
       ).exhaustFlameScale;
+      const jetMult = isJetThrottle ? 1.25 + car.throttle * 1.15 : 1.0;
       this.playerModel.exhaustFlames.forEach((f) => {
         f.visible = true;
         f.scale.set(
-          flameBoost,
-          (0.7 + Math.random() * 0.85) * flameBoost,
-          flameBoost
+          flameBoost * (isJetThrottle ? 1.15 : 1),
+          (0.75 + Math.random() * 0.85) * flameBoost * jetMult,
+          flameBoost * (isJetThrottle ? 1.15 : 1)
         );
       });
     } else {
@@ -1043,7 +1095,7 @@ export class SceneManager {
     const speedKmh = speed * 3.6;
     const lookBack = Boolean(this.keys['KeyB']);
 
-    // Speed-sensitive FOV widening for visceral sense of speed
+    // Speed-sensitive FOV widening + Mach supersonic rush above 600 km/h
     let baseFov = 60;
     let fovGain = 15;
     if (this.cameraMode === 1) {
@@ -1056,13 +1108,14 @@ export class SceneManager {
       baseFov = 68;
       fovGain = 14;
     }
-    const targetFov = baseFov + Math.min(fovGain, speedKmh * 0.068);
+    const supersonicFov = speedKmh > 550 ? Math.min(20, (speedKmh - 550) * 0.015) : 0;
+    const targetFov = baseFov + Math.min(fovGain, speedKmh * 0.068) + supersonicFov;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 7, dt);
       this.camera.updateProjectionMatrix();
     }
 
-    // Rally gravel shake + high-speed micro-vibration
+    // Rally gravel shake + high-speed & supersonic vibration
     const isRallyTrack = TRACKS[this.config.trackId].environment === 'rally';
     const rallyShake =
       !car.airborne && (isRallyTrack || !car.onAsphalt) && speed > 4
@@ -1070,11 +1123,15 @@ export class SceneManager {
             Math.min(1.25, speed / 22) +
           car.landingImpact * 0.085
         : 0;
+    const machBuzz =
+      speedKmh > 1100
+        ? Math.sin(now * 0.14) * Math.min(0.032, (speedKmh - 1100) * 0.000045)
+        : 0;
     const roadBuzz =
       rallyShake > 0
-        ? rallyShake
+        ? rallyShake + machBuzz
         : speedKmh > 150
-          ? Math.sin(now * 0.055) * Math.min(0.014, (speedKmh - 150) * 0.00011)
+          ? Math.sin(now * 0.055) * Math.min(0.014, (speedKmh - 150) * 0.00011) + machBuzz
           : 0;
 
     if (lookBack) {
@@ -1267,6 +1324,17 @@ export class SceneManager {
       speedTrapKmh: car.speedTrapKmh,
       washFlash: car.washedAt > 0 && now - car.washedAt < 3200,
       nearbyFestival: this.getNearbyFestival(),
+      dragStatus: car.dragStatus,
+      dragZeroToHundredMs: car.dragZeroToHundredMs,
+      dragQuarterMs: car.dragQuarterMs,
+      dragHalfMs: car.dragHalfMs,
+      dragMileMs: car.dragMileMs,
+      dragRunMs: car.dragRunMs,
+      dragVmaxKmh: car.dragVmaxKmh,
+      discoveredEggsCount: this.discoveredEggs.size,
+      totalEggsCount: HORIZON_EASTER_EGGS.length,
+      newlyDiscoveredEgg:
+        now < this.eggToastUntil ? this.lastDiscoveredEggLabel : null,
     });
   }
 
@@ -1302,6 +1370,33 @@ export class SceneManager {
 
   public setBindings(next: ControlBindings): void {
     this.bindings = next;
+    if (!next.mobileControls) {
+      this.resetTouchInput();
+    }
+  }
+
+  public setTouchInput(
+    patch: Partial<{
+      throttle: number;
+      brake: number;
+      steer: number;
+      handbrake: number;
+      steerActive: boolean;
+    }>
+  ): void {
+    Object.assign(this.touchInput, patch);
+  }
+
+  public resetTouchInput(): void {
+    this.touchInput.throttle = 0;
+    this.touchInput.brake = 0;
+    this.touchInput.steer = 0;
+    this.touchInput.handbrake = 0;
+    this.touchInput.steerActive = false;
+  }
+
+  public triggerAction(action: KeyAction): void {
+    this.triggerDiscreteAction(action);
   }
 
   private triggerDiscreteAction(action: KeyAction): void {
@@ -1316,6 +1411,14 @@ export class SceneManager {
     }
     if (action === 'festival') {
       this.onFestivalOpen?.();
+      return;
+    }
+    if (action === 'radioNext') {
+      this.onRadioNextStation?.();
+      return;
+    }
+    if (action === 'radioTrack') {
+      this.onRadioNextTrack?.();
       return;
     }
     if (this.paused) return;
@@ -1355,6 +1458,8 @@ export class SceneManager {
       'hudToggle',
       'mapToggle',
       'festival',
+      'radioNext',
+      'radioTrack',
       'shiftUp',
       'shiftDown',
     ];
@@ -1384,8 +1489,24 @@ export class SceneManager {
       const isRally = trackEnv === 'rally';
       const isPointToPoint = Boolean(trackDef.isPointToPoint);
       const isFreeRoam = Boolean(trackDef.isFreeRoam);
-      const driverInput = sampleDriverInput(this.bindings, this.keys);
-      const subSteps = 4;
+      const rawInput = sampleDriverInput(this.bindings, this.keys);
+      const driverInput: DriverInput = this.bindings.mobileControls
+        ? {
+            throttle: Math.max(rawInput.throttle, this.touchInput.throttle),
+            brake: Math.max(rawInput.brake, this.touchInput.brake),
+            steer: this.touchInput.steerActive
+              ? THREE.MathUtils.clamp(
+                  this.touchInput.steer * this.bindings.mobileSteerSensitivity,
+                  -1,
+                  1
+                )
+              : rawInput.steer,
+            handbrake: Math.max(rawInput.handbrake, this.touchInput.handbrake),
+            isAnalogSteer: this.touchInput.steerActive ? true : rawInput.isAnalogSteer,
+          }
+        : rawInput;
+      const curSpeed = this.playerState.vel.length();
+      const subSteps = curSpeed > 260 ? 14 : curSpeed > 130 ? 10 : curSpeed > 70 ? 6 : 4;
       const subDt = dt / subSteps;
       const audioCallbacks = {
         onBov: () => this.audio.playBOV(this.inGame && !this.paused, this.config.soundEnabled),
@@ -1410,7 +1531,8 @@ export class SceneManager {
           isPointToPoint,
           isFreeRoam,
           subDt,
-          audioCallbacks
+          audioCallbacks,
+          this.track.colliders
         );
       }
 
@@ -1422,6 +1544,24 @@ export class SceneManager {
 
       if (this.config.sessionMode === 'ai') {
         stepAIRival(this.aiState, this.track.samples, isHighway, isPointToPoint, dt);
+      }
+
+      if (isFreeRoam) {
+        for (let i = 0; i < HORIZON_EASTER_EGGS.length; i++) {
+          const egg = HORIZON_EASTER_EGGS[i];
+          if (!this.discoveredEggs.has(egg.id)) {
+            const dist = Math.hypot(
+              this.playerState.pos.x - egg.x,
+              this.playerState.pos.z - egg.z
+            );
+            if (dist <= 20) {
+              this.discoveredEggs.add(egg.id);
+              this.lastDiscoveredEggLabel = egg.label;
+              this.eggToastUntil = now + 4500;
+              this.audio.playEasterEggChime(this.config.soundEnabled);
+            }
+          }
+        }
       }
 
       this.track.update?.(dt);
@@ -1514,6 +1654,8 @@ export class SceneManager {
       'hudToggle',
       'mapToggle',
       'festival',
+      'radioNext',
+      'radioTrack',
       'shiftUp',
       'shiftDown',
     ];

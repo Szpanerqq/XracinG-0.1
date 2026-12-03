@@ -28,6 +28,45 @@ interface GaragePanelProps {
 }
 
 type GarageSubTab = 'visual' | 'performance';
+type CarCategoryFilter = 'all' | 'hyper' | 'jdm' | 'street' | 'offroad';
+
+const GARAGE_CARS: { id: CarId; category: Exclude<CarCategoryFilter, 'all'> }[] = [
+  { id: 'chiron_ss', category: 'hyper' },
+  { id: 'jesko', category: 'hyper' },
+  { id: 'svj', category: 'hyper' },
+  { id: 'hyper2000', category: 'hyper' },
+  { id: 'viper_acr', category: 'hyper' },
+  { id: 'amg_gt', category: 'hyper' },
+  { id: 'c8z', category: 'hyper' },
+  { id: 'gt3rs', category: 'hyper' },
+  { id: 'senna', category: 'hyper' },
+  { id: 'f1', category: 'hyper' },
+  { id: 'f40', category: 'hyper' },
+  { id: 'gtr_drag', category: 'hyper' },
+  { id: 'charger_drag', category: 'hyper' },
+  { id: 'rx7', category: 'jdm' },
+  { id: 'nsx', category: 'jdm' },
+  { id: 'z350', category: 'jdm' },
+  { id: 'lfa', category: 'jdm' },
+  { id: 'r34', category: 'jdm' },
+  { id: 'supra', category: 'jdm' },
+  { id: 'silvia', category: 'jdm' },
+  { id: 'gt500', category: 'street' },
+  { id: 'rs6', category: 'street' },
+  { id: 'trackhawk', category: 'street' },
+  { id: 'm3e30', category: 'street' },
+  { id: 'alfa', category: 'street' },
+  { id: 'passat', category: 'street' },
+  { id: 'abarth', category: 'street' },
+  { id: 'g63_4x4', category: 'offroad' },
+  { id: 'niva_rally', category: 'offroad' },
+  { id: 'evo9', category: 'offroad' },
+  { id: 'raptor', category: 'offroad' },
+  { id: 'dakar', category: 'offroad' },
+  { id: 'monster', category: 'offroad' },
+  { id: 'subaru', category: 'offroad' },
+  { id: 'quattro', category: 'offroad' },
+];
 
 export function GaragePanel({
   carId,
@@ -39,9 +78,14 @@ export function GaragePanel({
   onDone,
 }: GaragePanelProps) {
   const [subTab, setSubTab] = useState<GarageSubTab>('visual');
+  const [category, setCategory] = useState<CarCategoryFilter>('all');
   const currentCar = CARS[carId];
   const tuning = tuningByCar[carId];
   const metrics = getTunedCarMetrics(currentCar, tuning);
+  const visibleCars =
+    category === 'all'
+      ? GARAGE_CARS
+      : GARAGE_CARS.filter((entry) => entry.category === category);
 
   return (
     <section className="bg-[#0e1219]/94 border border-white/12 rounded-lg p-5 md:p-6 shadow-2xl space-y-4 max-h-[75vh] overflow-y-auto">
@@ -49,7 +93,7 @@ export function GaragePanel({
       <div className="flex items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-2xl font-bold text-white tracking-tight">
-            Garaż i Tuning
+            Garaż i Tuning ({GARAGE_CARS.length})
           </h2>
           <p className="text-xs text-gray-400 mt-0.5">
             Wybierz samochód i dopasuj części — podgląd 3D aktualizuje się na żywo
@@ -64,29 +108,35 @@ export function GaragePanel({
         </button>
       </div>
 
-      {/* Car Selector */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      {/* Category Filter */}
+      <div className="flex flex-wrap items-center gap-1 p-1 bg-[#161b24] border border-white/10 rounded-md">
         {(
           [
-            'gt3rs',
-            'raptor',
-            'lfa',
-            'r34',
-            'dakar',
-            'monster',
-            'f40',
-            'supra',
-            'm3e30',
-            'f1',
-            'senna',
-            'quattro',
-            'subaru',
-            'silvia',
-            'passat',
-            'abarth',
-            'alfa',
-          ] as CarId[]
-        ).map((cid) => {
+            ['all', `Wszystkie (${GARAGE_CARS.length})`],
+            ['hyper', 'Hyper / Tor'],
+            ['jdm', 'JDM / Drift'],
+            ['street', 'Muscle / Sport'],
+            ['offroad', 'Rajd / 4x4'],
+          ] as [CarCategoryFilter, string][]
+        ).map(([val, label]) => (
+          <button
+            key={val}
+            type="button"
+            onClick={() => setCategory(val)}
+            className={`flex-1 min-w-[82px] py-1.5 px-2 text-[11px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+              category === val
+                ? 'bg-[#e11d48] text-white'
+                : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Car Selector */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[250px] overflow-y-auto pr-1">
+        {visibleCars.map(({ id: cid }) => {
           const c = CARS[cid];
           const m = getTunedCarMetrics(c, tuningByCar[cid]);
           const active = carId === cid;

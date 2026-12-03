@@ -11,8 +11,10 @@ import type { DriverInput } from './input';
 import {
   freeRoamHeightAt,
   freeRoamSurfaceAt,
+  HORIZON_DRAG_POS,
   HORIZON_PIT_POS,
   HORIZON_SPEED_TRAP,
+  type WorldColliderIndex,
 } from './tracks';
 
 export const WHEEL_RADIUS = 0.34;
@@ -64,6 +66,14 @@ export interface CarPhysicsState {
   checkpoints: [boolean, boolean, boolean];
   bestSectorTimes: [number | null, number | null, number | null];
   currentSectorRecorded: [boolean, boolean, boolean];
+  dragStatus: 'idle' | 'staging' | 'running' | 'finished';
+  dragStartTimeMs: number;
+  dragZeroToHundredMs: number | null;
+  dragQuarterMs: number | null;
+  dragHalfMs: number | null;
+  dragMileMs: number | null;
+  dragRunMs: number;
+  dragVmaxKmh: number;
 }
 
 export interface AIRivalState {
@@ -135,6 +145,14 @@ export function createInitialCarState(idleRpm = 950): CarPhysicsState {
     checkpoints: [false, false, false],
     bestSectorTimes: [null, null, null],
     currentSectorRecorded: [false, false, false],
+    dragStatus: 'idle',
+    dragStartTimeMs: 0,
+    dragZeroToHundredMs: null,
+    dragQuarterMs: null,
+    dragHalfMs: null,
+    dragMileMs: null,
+    dragRunMs: 0,
+    dragVmaxKmh: 0,
   };
 }
 
@@ -204,6 +222,14 @@ export function resetCarsToStart(
   car.currentSectorRecorded = [false, false, false];
   car.deltaMs = null;
   car.lapStartTime = performance.now();
+  car.dragStatus = 'idle';
+  car.dragStartTimeMs = 0;
+  car.dragZeroToHundredMs = null;
+  car.dragQuarterMs = null;
+  car.dragHalfMs = null;
+  car.dragMileMs = null;
+  car.dragRunMs = 0;
+  car.dragVmaxKmh = 0;
 
   const sAI = samples[3];
   ai.sampleFloatIdx = 3;
@@ -249,22 +275,26 @@ export function stepPlayerPhysics(
   isPointToPoint: boolean,
   isFreeRoam: boolean,
   dt: number,
-  callbacks: PhysicsCallbacks
+  callbacks: PhysicsCallbacks,
+  colliders?: WorldColliderIndex
 ): void {
   const tuned = getTunedCarMetrics(carSpec, tuning);
-  const pedalRate = input.isAnalogSteer ? 20 : 13;
+  const pedalRate = input.isAnalogSteer ? 22 : 18;
   car.throttle += (input.throttle - car.throttle) * Math.min(1, dt * pedalRate);
-  car.brake += (input.brake - car.brake) * Math.min(1, dt * (pedalRate + 2));
+  car.brake += (input.brake - car.brake) * Math.min(1, dt * (pedalRate + 4));
   car.handbrake = input.handbrake;
 
   const speed = car.vel.length();
   const isRwd = carSpec.drivetrain === 'rwd';
-  const baseLock = isRwd ? 0.78 : isRally ? 0.64 : 0.58;
-  const maxSteer = input.isAnalogSteer
-    ? (baseLock + 0.02) / (1 + speed * (isRwd ? 0.011 : 0.015))
-    : baseLock / (1 + speed * (isRwd ? 0.012 : 0.02));
+  const isJet = carSpec.id === 'hyper2000';
+  const baseLock = isJet ? 0.56 : isRwd ? 0.72 : isRally ? 0.68 : 0.65;
+  const steerDecay = isJet ? 0.015 : isRwd ? 0.0085 : 0.0095;
+  const lockFloor = isJet ? 0.14 : 0.22;
+  const rawLock = (input.isAnalogSteer ? baseLock + 0.04 : baseLock) / (1 + speed * steerDecay);
+  const maxSteer = Math.max(lockFloor, rawLock);
   const targetSteer = input.steer * maxSteer;
-  const steerRate = input.isAnalogSteer ? 28 : isRwd ? 11.5 : 9.5;
+  const isCentering = Math.abs(input.steer) < 0.05;
+  const steerRate = input.isAnalogSteer ? 30 : isCentering ? 26 : 15.5;
   car.steerAngle += (targetSteer - car.steerAngle) * Math.min(1, dt * steerRate);
 
   // Locate closest sample on track (XZ plane)
@@ -350,6 +380,63 @@ export function stepPlayerPhysics(
         car.speedTrapKmh = kmh;
       }
     }
+
+    // Dedicated Strefa Drag live timing (Start Z=920 -> Finish Z=-1780, Braking Apron -> -2180)
+    const inDragCorridor =
+      Math.abs(car.pos.x - HORIZON_DRAG_POS.x) <= HORIZON_DRAG_POS.halfWidth + 2 &&
+      car.pos.z <= HORIZON_DRAG_POS.startZ + 44 &&
+      car.pos.z >= HORIZON_DRAG_POS.endZ - 24;
+    const inStagingBox =
+      inDragCorridor &&
+      car.pos.z >= HORIZON_DRAG_POS.startZ - 6 &&
+      car.pos.z <= HORIZON_DRAG_POS.startZ + 42;
+    const kmhLive = Math.round(speed * 3.6);
+
+    if (inStagingBox && speed < 4.5) {
+      car.dragStatus = 'staging';
+      car.dragStartTimeMs = now;
+      car.dragRunMs = 0;
+      car.dragZeroToHundredMs = null;
+      car.dragQuarterMs = null;
+      car.dragHalfMs = null;
+      car.dragMileMs = null;
+      car.dragVmaxKmh = kmhLive;
+    } else if (
+      inDragCorridor &&
+      car.pos.z < HORIZON_DRAG_POS.startZ - 1 &&
+      ((car.dragStatus === 'staging' && speed > 3.5) ||
+        (car.dragStatus === 'idle' && car.pos.z > HORIZON_DRAG_POS.startZ - 42 && speed > 9))
+    ) {
+      car.dragStatus = 'running';
+      car.dragStartTimeMs = now;
+      car.dragRunMs = 0;
+      car.dragZeroToHundredMs = kmhLive >= 100 ? 0 : null;
+      car.dragQuarterMs = null;
+      car.dragHalfMs = null;
+      car.dragMileMs = null;
+      car.dragVmaxKmh = kmhLive;
+    } else if (car.dragStatus === 'running') {
+      if (!inDragCorridor) {
+        car.dragStatus = 'idle';
+      } else {
+        const runMs = now - car.dragStartTimeMs;
+        car.dragRunMs = runMs;
+        if (kmhLive > car.dragVmaxKmh) car.dragVmaxKmh = kmhLive;
+        if (car.dragZeroToHundredMs === null && kmhLive >= 100) {
+          car.dragZeroToHundredMs = runMs;
+        }
+        const distFromStart = HORIZON_DRAG_POS.startZ - car.pos.z;
+        if (car.dragQuarterMs === null && distFromStart >= 402) car.dragQuarterMs = runMs;
+        if (car.dragHalfMs === null && distFromStart >= 804) car.dragHalfMs = runMs;
+        if (car.dragMileMs === null && distFromStart >= 1609) car.dragMileMs = runMs;
+        if (car.pos.z <= HORIZON_DRAG_POS.finishZ) {
+          car.dragStatus = 'finished';
+          if (kmhLive > car.speedTrapKmh) car.speedTrapKmh = kmhLive;
+        }
+      }
+    } else if (!inDragCorridor && car.dragStatus !== 'idle') {
+      car.dragStatus = 'idle';
+    }
   } else if (isPointToPoint) {
     const finishIdx = Math.max(10, count - 16);
     car.stageProgressPct = THREE.MathUtils.clamp((bestIdx / finishIdx) * 100, 0, 100);
@@ -430,17 +517,26 @@ export function stepPlayerPhysics(
   const frSurface = isFreeRoam ? freeRoamSurfaceAt(car.pos.x, car.pos.z) : 'offroad';
   const onHorizonHub = isFreeRoam && frSurface === 'hub';
   const onHorizonFestival = isFreeRoam && frSurface === 'festival';
+  const onHorizonDragStrip = isFreeRoam && frSurface === 'dragstrip';
   const onHorizonTestPad = isFreeRoam && frSurface === 'testpad';
   const onHorizonRamp = isFreeRoam && frSurface === 'ramp';
   const onHorizonGravel = isFreeRoam && frSurface === 'gravel';
+  const onHorizonCrossCountry = isFreeRoam && frSurface === 'crosscountry';
   const onHorizonEdinburgh = isFreeRoam && frSurface === 'edinburgh';
   const onHorizonParking = isFreeRoam && frSurface === 'parking';
   const onHorizonLondon = isFreeRoam && frSurface === 'london';
+  const onHorizonMoscow = isFreeRoam && frSurface === 'moscow';
+  const onHorizonTokyo = isFreeRoam && frSurface === 'tokyo';
+  const onHorizonLublin = isFreeRoam && frSurface === 'lublin';
+  const onHorizonLosAngeles = isFreeRoam && frSurface === 'los_angeles';
+  const onHorizonLake = isFreeRoam && frSurface === 'lake';
   const onHorizonSandyShores = isFreeRoam && frSurface === 'sandy_shores';
   const onHorizonDzbenin = isFreeRoam && frSurface === 'dzbenin';
   const onHorizonArequipa = isFreeRoam && frSurface === 'arequipa';
   const onHorizonCanyon = isFreeRoam && frSurface === 'canyon';
   const onHorizonVolcano = isFreeRoam && frSurface === 'volcano';
+  const onHorizonMountainCity = isFreeRoam && frSurface === 'mountain_city';
+  const onHorizonMountains = isFreeRoam && frSurface === 'mountains';
   const onHorizonDesert = isFreeRoam && frSurface === 'desert';
   const onHorizonJungle = isFreeRoam && frSurface === 'jungle';
   const onTestWashboard =
@@ -455,14 +551,20 @@ export function stepPlayerPhysics(
       ? frSurface === 'asphalt' ||
         onHorizonHub ||
         onHorizonFestival ||
+        onHorizonDragStrip ||
         onHorizonTestPad ||
         onHorizonRamp ||
         onHorizonEdinburgh ||
         onHorizonParking ||
         onHorizonLondon ||
+        onHorizonMoscow ||
+        onHorizonTokyo ||
+        onHorizonLublin ||
+        onHorizonLosAngeles ||
         onHorizonSandyShores ||
         onHorizonDzbenin ||
         onHorizonArequipa ||
+        onHorizonMountainCity ||
         distFromCenter <= roadHalfWidth + 0.15
       : distFromCenter <= roadHalfWidth + 0.15);
   const onCurb =
@@ -473,48 +575,66 @@ export function stepPlayerPhysics(
     distFromCenter <= roadHalfWidth + 1.15;
   car.onAsphalt = isRally
     ? false
-    : isFreeRoam && (onHorizonGravel || onHorizonCanyon)
+    : isFreeRoam && (onHorizonGravel || onHorizonCrossCountry || onHorizonCanyon)
       ? false
       : onMainTrack || onCurb || onHorizonVolcano;
-  const inLochWater = isFreeRoam && frSurface === 'water';
+  const inLochWater = isFreeRoam && (frSurface === 'water' || onHorizonLake);
   car.surfaceLabel = car.airborne
     ? 'W locie!'
     : isFreeRoam
       ? inLochWater
-        ? 'Brzeg Jeziora'
+        ? onHorizonLake
+          ? 'Wielkie Jezioro Horizon'
+          : 'Brzeg Jeziora'
         : onHorizonRamp
           ? 'Rampa Stunt'
-          : onHorizonTestPad
-            ? 'Strefa Testów'
-            : onHorizonParking
-              ? 'Parking'
-              : onHorizonFestival
-                ? 'Festiwal Horizon'
-                : onHorizonLondon
-                  ? 'Londyn · Asfalt'
-                  : onHorizonEdinburgh
-                    ? 'Edynburg (Bruk)'
-                    : onHorizonSandyShores
-                      ? 'Sandy Shores'
-                      : onHorizonDzbenin
-                        ? 'Dzbenin · Wioska'
-                        : onHorizonArequipa
-                          ? 'Arequipa · Białe Miasto'
-                          : onHorizonVolcano
-                            ? 'Wulkan · Kaldera'
-                            : onHorizonCanyon
-                              ? 'Kanion · Czerwone Skały'
-                              : onHorizonHub
-                                ? 'Horizon Festival'
-                                : onHorizonGravel
-                                  ? 'Szuter (Horizon)'
-                                  : onMainTrack
-                                    ? 'Asfalt (Horizon)'
-                                    : onHorizonDesert
-                                      ? 'Pustynia · Piasek / Wydmy'
-                                      : onHorizonJungle
-                                        ? 'Dżungla · Tropiki'
-                                        : 'Wrzosowisko / Teren'
+          : onHorizonDragStrip
+            ? 'Strefa Drag · Klej'
+            : onHorizonTestPad
+              ? 'Strefa Testów'
+              : onHorizonParking
+                ? 'Parking'
+                : onHorizonFestival
+                  ? 'Festiwal Horizon'
+                  : onHorizonLondon
+                    ? 'Londyn · Asfalt'
+                    : onHorizonMoscow
+                      ? 'Moskwa · Plac Czerwony / Prospekt'
+                      : onHorizonTokyo
+                        ? 'Tokio · Shibuya / Shuto'
+                        : onHorizonLublin
+                          ? 'Lublin · Stare Miasto'
+                          : onHorizonLosAngeles
+                            ? 'Los Angeles · Bulwar'
+                            : onHorizonEdinburgh
+                              ? 'Edynburg (Bruk)'
+                              : onHorizonSandyShores
+                                ? 'Sandy Shores'
+                                : onHorizonDzbenin
+                                  ? 'Dzbenin · Wioska'
+                                  : onHorizonArequipa
+                                    ? 'Arequipa · Białe Miasto'
+                                    : onHorizonMountainCity
+                                      ? 'Miasto w Górach · Asfalt'
+                                      : onHorizonVolcano
+                                        ? 'Wulkan · Kaldera'
+                                        : onHorizonCanyon
+                                          ? 'Kanion · Czerwone Skały'
+                                          : onHorizonHub
+                                            ? 'Horizon Festival'
+                                            : onHorizonCrossCountry
+                                              ? 'Droga Przełajowa (Szuter/Błoto)'
+                                              : onHorizonGravel
+                                                ? 'Droga Rajdowa (Szuter)'
+                                                : onMainTrack
+                                                  ? 'Asfalt (Horizon)'
+                                                  : onHorizonMountains
+                                                    ? 'Góry · Alpejskie Szczyty'
+                                                    : onHorizonDesert
+                                                      ? 'Pustynia · Piasek / Wydmy'
+                                                      : onHorizonJungle
+                                                        ? 'Dżungla · Tropiki'
+                                                        : 'Wrzosowisko / Teren'
       : isHighway
         ? 'Autostrada'
         : isRally
@@ -528,43 +648,59 @@ export function stepPlayerPhysics(
               : 'Szuter / Pobocze';
 
   const isMonster = carSpec.id === 'monster';
-  const isRaptor = carSpec.id === 'raptor';
-  const isDakar = carSpec.id === 'dakar';
+  const isRaptor = carSpec.id === 'raptor' || carSpec.id === 'g63_4x4';
+  const isDakar = carSpec.id === 'dakar' || carSpec.id === 'niva_rally';
+  const isSuvOrRally =
+    carSpec.id === 'subaru' ||
+    carSpec.id === 'quattro' ||
+    carSpec.id === 'evo9' ||
+    carSpec.id === 'trackhawk';
   const offroadSpecBonus = isMonster
     ? 1.32
     : isRaptor
       ? 1.28
       : isDakar
         ? 1.24
-        : carSpec.id === 'subaru' || carSpec.id === 'quattro'
+        : isSuvOrRally
           ? 1.18
           : 0.94;
   const downforceGripBoost =
-    carSpec.id === 'f1'
-      ? 1 + Math.min(0.68, speed * speed * 0.00011)
-      : carSpec.id === 'gt3rs'
-        ? 1 + Math.min(0.32, speed * speed * 0.000052)
-        : carSpec.id === 'senna' || carSpec.id === 'lfa'
-          ? 1 + Math.min(0.18, speed * speed * 0.00003)
-          : 1.0;
+    carSpec.id === 'hyper2000'
+      ? 1 + Math.min(1.65, speed * speed * 0.000018)
+      : carSpec.id === 'f1'
+        ? 1 + Math.min(0.68, speed * speed * 0.00011)
+        : carSpec.id === 'chiron_ss' || carSpec.id === 'jesko'
+          ? 1 + Math.min(0.42, speed * speed * 0.000038)
+          : carSpec.id === 'gt3rs' ||
+              carSpec.id === 'viper_acr' ||
+              carSpec.id === 'amg_gt' ||
+              carSpec.id === 'svj'
+            ? 1 + Math.min(0.32, speed * speed * 0.000052)
+            : carSpec.id === 'senna' || carSpec.id === 'lfa' || carSpec.id === 'c8z'
+              ? 1 + Math.min(0.18, speed * speed * 0.00003)
+              : 1.0;
   const bankGripBoost = hasBank ? 1 + Math.abs(Math.sin(bankAngle)) * 0.28 : 1.0;
 
   const baseSurfaceGrip = isFreeRoam
-    ? onHorizonGravel
-      ? tuned.tireGrip * 0.9 * offroadSpecBonus * tuned.offroadGripMultiplier
-      : onHorizonCanyon
-        ? 0.86 * offroadSpecBonus * tuned.offroadGripMultiplier
-        : onHorizonVolcano
-          ? Math.max(tuned.tireGrip * 0.96, 0.96 * offroadSpecBonus)
-          : onMainTrack
-            ? tuned.tireGrip
-            : inLochWater
-              ? (isMonster || isRaptor ? 0.92 : 0.62) * tuned.offroadGripMultiplier
-              : onHorizonDesert
-                ? 0.78 * offroadSpecBonus * tuned.offroadGripMultiplier
-                : onHorizonJungle
-                  ? 0.81 * offroadSpecBonus * tuned.offroadGripMultiplier
-                  : 0.84 * offroadSpecBonus * tuned.offroadGripMultiplier
+    ? onHorizonDragStrip
+      ? tuned.tireGrip * 1.18
+      : onHorizonGravel
+        ? tuned.tireGrip * 0.9 * offroadSpecBonus * tuned.offroadGripMultiplier
+        : onHorizonCrossCountry
+          ? tuned.tireGrip * 0.85 * offroadSpecBonus * tuned.offroadGripMultiplier
+          : onHorizonCanyon
+            ? 0.86 * offroadSpecBonus * tuned.offroadGripMultiplier
+            : onHorizonVolcano
+              ? Math.max(tuned.tireGrip * 0.96, 0.96 * offroadSpecBonus)
+              : onMainTrack
+                ? tuned.tireGrip
+                : inLochWater
+                  ? (isMonster || isRaptor ? 0.92 : 0.62) * tuned.offroadGripMultiplier
+                  : onHorizonDesert
+                    ? 0.78 * offroadSpecBonus * tuned.offroadGripMultiplier
+                    : onHorizonJungle
+                      ? 0.81 * offroadSpecBonus * tuned.offroadGripMultiplier
+                      : 0.84 * offroadSpecBonus * tuned.offroadGripMultiplier
     : isRally
       ? (onMainTrack ? tuned.tireGrip * 0.88 : 0.68) * offroadSpecBonus * tuned.offroadGripMultiplier
       : onMainTrack
@@ -578,10 +714,16 @@ export function stepPlayerPhysics(
     ? onHorizonGravel || onHorizonCanyon
       ? isMonster || isRaptor
         ? 0.06
-        : isDakar || carSpec.id === 'subaru' || carSpec.id === 'quattro'
+        : isDakar || isSuvOrRally
           ? 0.12
           : 0.26
-      : onMainTrack || onHorizonVolcano
+      : onHorizonCrossCountry
+        ? isMonster || isRaptor
+          ? 0.08
+          : isDakar || isSuvOrRally
+            ? 0.15
+            : 0.3
+        : onMainTrack || onHorizonVolcano || onHorizonDragStrip
         ? 0.0
         : inLochWater
           ? isMonster || isRaptor
@@ -590,22 +732,22 @@ export function stepPlayerPhysics(
           : onHorizonDesert
             ? isMonster || isRaptor
               ? 0.14
-              : isDakar
+              : isDakar || isSuvOrRally
                 ? 0.2
                 : 0.44
             : onHorizonJungle
               ? isMonster || isRaptor
                 ? 0.15
-                : isDakar
+                : isDakar || isSuvOrRally
                   ? 0.22
                   : 0.42
               : isMonster || isRaptor
                 ? 0.12
-                : isDakar
+                : isDakar || isSuvOrRally
                   ? 0.16
                   : 0.36
     : isRally
-      ? (onMainTrack ? (isMonster || isRaptor ? 0.08 : isDakar || carSpec.id === 'subaru' ? 0.16 : 0.45) : isMonster || isRaptor ? 0.25 : 1.1)
+      ? (onMainTrack ? (isMonster || isRaptor ? 0.08 : isDakar || isSuvOrRally ? 0.16 : 0.45) : isMonster || isRaptor ? 0.25 : 1.1)
       : onMainTrack
         ? 0.0
         : onCurb
@@ -680,7 +822,7 @@ export function stepPlayerPhysics(
       activeThrottle = car.brake;
       activeBrake = car.throttle;
       if (car.throttle > 0.1 && vForward > -0.5) car.gear = 1;
-    } else if (car.brake > 0.5 && vForward < 0.8) {
+    } else if (car.brake > 0.55 && vForward < 0.35) {
       car.gear = 0;
     }
   }
@@ -715,34 +857,39 @@ export function stepPlayerPhysics(
     (tuning.forcedInduction === 'stock' && engType === 'v8sc');
   const isTwinTurbo =
     tuning.forcedInduction === 'twinturbo' ||
-    (tuning.forcedInduction === 'stock' && (engType === 'v8tt' || engType === 'rb26' || engType === 'boxer6'));
+    (tuning.forcedInduction === 'stock' &&
+      (engType === 'v8tt' || engType === 'rb26' || engType === 'boxer6' || engType === 'rotary'));
 
   const spoolFloor = isSupercharged
     ? 1100
     : isTwinTurbo
       ? 2100
-      : engType === 'tdi'
-        ? 1500
-        : engType === 'ej20'
-          ? 2450
-          : engType === 'sr20' || engType === '2jz'
-            ? 2550
-            : engType === 'v6f1'
-              ? 4200
-              : 2650;
+      : engType === 'jet'
+        ? 3600
+        : engType === 'tdi'
+          ? 1500
+          : engType === 'ej20'
+            ? 2450
+            : engType === 'sr20' || engType === '2jz'
+              ? 2550
+              : engType === 'v6f1'
+                ? 4200
+                : 2650;
   const spoolSpan = isSupercharged
     ? 3800
     : isTwinTurbo
       ? 3400
-      : engType === 'tdi'
-        ? 2100
-        : engType === 'ej20'
-          ? 3600
-          : engType === 'sr20' || engType === '2jz'
-            ? 3800
-            : engType === 'v6f1'
-              ? 6500
-              : 4000;
+      : engType === 'jet'
+        ? 7200
+        : engType === 'tdi'
+          ? 2100
+          : engType === 'ej20'
+            ? 3600
+            : engType === 'sr20' || engType === '2jz'
+              ? 3800
+              : engType === 'v6f1'
+                ? 6500
+                : 4000;
   const prevTurbo = car.turbo;
   const turboTarget =
     !tuned.naturallyAspirated && activeThrottle > 0.18 && car.rpm > spoolFloor
@@ -751,7 +898,7 @@ export function stepPlayerPhysics(
           ((car.rpm - spoolFloor) / spoolSpan) * setup.maxBoost * activeThrottle
         )
       : 0;
-  car.turbo += (turboTarget - car.turbo) * Math.min(1, dt * (isSupercharged ? 10.0 : 5.2));
+  car.turbo += (turboTarget - car.turbo) * Math.min(1, dt * (isSupercharged || engType === 'jet' ? 10.0 : 5.2));
   if (
     (prevTurbo > 0.82 && activeThrottle < 0.1 && car.throttle < 0.1) ||
     (tuning.exhaustType === 'titanium' &&
@@ -767,107 +914,117 @@ export function stepPlayerPhysics(
   // Powertrain Torque Curve
   const rpmNorm = car.rpm / tuned.maxRpm;
   const torqueCurve =
-    engType === 'v8sc'
-      ? 0.78 + 0.28 * Math.sin(Math.min(1, rpmNorm * 1.18) * Math.PI)
-      : engType === 'tdi'
-        ? 0.68 + 0.38 * Math.sin(Math.min(1, rpmNorm * 1.35) * Math.PI)
-        : engType === '2jz' || engType === 'rb26'
-          ? 0.56 + 0.46 * Math.sin(Math.min(1, rpmNorm * 1.14) * Math.PI)
-          : engType === 'boxer6'
-            ? 0.72 + 0.34 * Math.sin(Math.min(1, rpmNorm * 1.12) * Math.PI)
-            : engType === 'v10'
-              ? 0.64 + 0.44 * Math.sin(Math.min(1, rpmNorm * 1.06) * Math.PI)
-              : engType === 's14'
-                ? 0.7 + 0.34 * Math.sin(Math.min(1, rpmNorm * 1.08) * Math.PI)
-                : engType === 'v6f1'
-                  ? 0.62 + 0.44 * Math.sin(Math.min(1, rpmNorm * 1.08) * Math.PI)
-                  : tuned.naturallyAspirated
-                    ? 0.68 + 0.34 * Math.sin(Math.min(1, rpmNorm * 1.1) * Math.PI)
-                    : 0.48 + 0.52 * Math.sin(Math.min(1, rpmNorm * 1.15) * Math.PI);
+    engType === 'jet'
+      ? 0.86 + 0.24 * Math.sin(Math.min(1, rpmNorm * 1.04) * Math.PI)
+      : engType === 'v8sc'
+        ? 0.78 + 0.28 * Math.sin(Math.min(1, rpmNorm * 1.18) * Math.PI)
+        : engType === 'tdi'
+          ? 0.68 + 0.38 * Math.sin(Math.min(1, rpmNorm * 1.35) * Math.PI)
+          : engType === '2jz' || engType === 'rb26' || engType === 'rotary'
+            ? 0.56 + 0.46 * Math.sin(Math.min(1, rpmNorm * 1.14) * Math.PI)
+            : engType === 'boxer6'
+              ? 0.72 + 0.34 * Math.sin(Math.min(1, rpmNorm * 1.12) * Math.PI)
+              : engType === 'v10' || engType === 'v12'
+                ? 0.64 + 0.44 * Math.sin(Math.min(1, rpmNorm * 1.06) * Math.PI)
+                : engType === 's14'
+                  ? 0.7 + 0.34 * Math.sin(Math.min(1, rpmNorm * 1.08) * Math.PI)
+                  : engType === 'v6f1'
+                    ? 0.62 + 0.44 * Math.sin(Math.min(1, rpmNorm * 1.08) * Math.PI)
+                    : tuned.naturallyAspirated
+                      ? 0.68 + 0.34 * Math.sin(Math.min(1, rpmNorm * 1.1) * Math.PI)
+                      : 0.48 + 0.52 * Math.sin(Math.min(1, rpmNorm * 1.15) * Math.PI);
   const boostFactor = 1.0 + car.turbo * 0.48;
   const baseTorque = tuned.baseTorque * torqueCurve * boostFactor;
   const driveDir = car.gear === 0 ? -1 : 1;
-  const revLimiter = car.rpm >= tuned.maxRpm - 80 ? 0.15 : 1.0;
+  const revLimiter =
+    engType === 'jet'
+      ? car.rpm >= tuned.maxRpm - 35
+        ? 0.22
+        : 1.0
+      : car.rpm >= tuned.maxRpm - 80
+        ? 0.15
+        : 1.0;
   const mass = tuned.massKg;
 
   const groundContact = car.airborne ? 0 : 1;
+  const jetAfterburner =
+    engType === 'jet' && groundContact && activeThrottle > 0.25 && car.gear >= 1
+      ? activeThrottle * 25500 * revLimiter
+      : 0;
   const driveForce =
-    groundContact * activeThrottle * baseTorque * ratio * 0.86 * revLimiter * driveDir;
+    groundContact * activeThrottle * baseTorque * ratio * 0.86 * revLimiter * driveDir +
+    jetAfterburner;
 
   // Braking & gravity slope assist
-  const biasStability = 1.0 - Math.abs(setup.brakeBias - 60) * 0.004;
+  const biasStability = 1.0 - Math.abs(setup.brakeBias - 60) * 0.0025;
   const brakeForce =
-    groundContact && Math.abs(vForward) > 0.2
-      ? -Math.sign(vForward) * activeBrake * (mass * 14.4) * biasStability
+    groundContact && Math.abs(vForward) > 0.18
+      ? -Math.sign(vForward) * activeBrake * (mass * (isJet ? 28.0 : 19.5)) * biasStability
       : 0;
   const handbrakeDrag =
-    groundContact && car.handbrake ? -Math.sign(vForward) * (mass * 5.9) : 0;
-  const slopeGravityForce = groundContact ? -mass * 9.81 * slopeAlongCar * 0.55 : 0;
+    groundContact && car.handbrake ? -Math.sign(vForward) * (mass * 5.2) : 0;
+  const slopeGravityForce = groundContact ? -mass * 9.81 * slopeAlongCar * 0.52 : 0;
 
   // Aero & Rolling resistance
   const aeroDrag = -tuned.aeroDrag * vForward * Math.abs(vForward);
-  const rollingRes = groundContact ? -vForward * (18 + surfaceDrag * 65) : -vForward * 6;
+  const baseRollCoeff = isJet ? 6.5 : 16;
+  const rollingRes = groundContact ? -vForward * (baseRollCoeff + surfaceDrag * 46) : -vForward * 5;
   const longForce =
     driveForce + brakeForce + handbrakeDrag + slopeGravityForce + aeroDrag + rollingRes;
 
-  // Lateral Tire Forces — Balanced grip so normal steering tracks cleanly; pull Handbrake to break rear traction & drift
-  const stiffFactor = 0.85 + setup.suspensionStiffness * 0.15;
-  const cornerStiffnessFront = (isRwd ? 9.8 : 9.4) * surfaceGrip * stiffFactor;
+  // Lateral Tire Forces — Responsive Arcade-Sim FH4 Handling + Electronic Stability Control
+  const stiffFactor = 0.88 + setup.suspensionStiffness * 0.12;
+  const cornerStiffnessFront = (isRwd ? 13.0 : 12.6) * surfaceGrip * stiffFactor;
   const rearGripScale = (1 / Math.max(0.75, setup.rearSlipBias)) * tuned.rearGripMultiplier;
   const handbrakeActive = car.handbrake > 0.05;
-  const alreadySliding = Math.abs(vRight) > 3.2 && speed > 6.5;
+  const isDriftTires = tuning.tireCompound === 'drift';
   const driftHoldSlip =
-    !handbrakeActive && alreadySliding && activeThrottle > 0.25
-      ? 1 -
-        Math.min(
-          tuning.tireCompound === 'drift' ? 0.44 : 0.34,
-          (Math.abs(vRight) - 3.0) * 0.068 * activeThrottle * (1 + car.turbo * 0.15)
-        )
+    !handbrakeActive && isDriftTires && Math.abs(vRight) > 5.0 && speed > 10 && Math.abs(car.steerAngle) > 0.04
+      ? 0.88
       : 1.0;
   const cornerStiffnessRear =
     (handbrakeActive
-      ? tuning.tireCompound === 'drift'
-        ? 1.3
-        : 1.5
-      : (isRwd ? 10.75 : 10.6) * rearGripScale * driftHoldSlip) *
+      ? isDriftTires
+        ? 1.75
+        : 2.2
+      : 14.2 * rearGripScale * driftHoldSlip) *
     surfaceGrip *
     stiffFactor;
 
   let latForce = 0;
   let yawTorque = 0;
 
-  if (!car.airborne && speed > 0.4) {
+  if (!car.airborne && speed > 0.35) {
     const steerSign = Math.sign(vForward || 1);
     const slipAngleFront =
-      Math.atan2(vRight + car.angularVel * 1.15, Math.abs(vForward) + 1.5) -
+      Math.atan2(vRight + car.angularVel * 1.12, Math.abs(vForward) + 1.8) -
       car.steerAngle * steerSign;
     const slipAngleRear = Math.atan2(
-      vRight - car.angularVel * 1.15,
-      Math.abs(vForward) + 1.5
+      vRight - car.angularVel * 1.12,
+      Math.abs(vForward) + 1.8
     );
 
-    const maxLat = mass * 9.81 * surfaceGrip * 1.18;
+    const maxLat = mass * 9.81 * surfaceGrip * 1.38;
     const fFront = Math.max(
-      -maxLat * 0.56,
-      Math.min(maxLat * 0.56, -Math.sin(slipAngleFront) * mass * cornerStiffnessFront)
+      -maxLat * 0.58,
+      Math.min(maxLat * 0.58, -Math.sin(slipAngleFront) * mass * cornerStiffnessFront)
     );
     const fRear = Math.max(
-      -maxLat * 0.56,
-      Math.min(maxLat * 0.56, -Math.sin(slipAngleRear) * mass * cornerStiffnessRear)
+      -maxLat * 0.58,
+      Math.min(maxLat * 0.58, -Math.sin(slipAngleRear) * mass * cornerStiffnessRear)
     );
 
     latForce = fFront + fRear;
-    // Handbrake initiates rear swing cleanly into the turn instead of passive steering oversteer
     const handbrakeKick =
       handbrakeActive && Math.abs(car.steerAngle) > 0.03 && speed > 4.5
-        ? Math.sign(car.steerAngle) * Math.min(1.0, speed / 12) * mass * 2.25
+        ? Math.sign(car.steerAngle) * Math.min(1.0, speed / 12) * mass * 2.35
         : 0;
-    yawTorque = fFront * 1.25 - fRear * 1.25 + handbrakeKick;
+    yawTorque = fFront * 1.2 - fRear * 1.22 + handbrakeKick;
 
-    const lateralSlide = Math.max(0, Math.abs(vRight) - 2.6);
+    const lateralSlide = Math.max(0, Math.abs(vRight) - 3.2);
     car.slip = Math.max(
       0,
-      lateralSlide * (isRwd ? 0.25 : 0.2) + (handbrakeActive && speed > 5 ? 1.25 : 0)
+      lateralSlide * (isRwd ? 0.22 : 0.18) + (handbrakeActive && speed > 5 ? 1.2 : 0)
     );
     car.driftAngleDeg =
       speed > 3.5
@@ -877,8 +1034,8 @@ export function stepPlayerPhysics(
     car.slip = 0;
     car.driftAngleDeg = car.airborne ? car.driftAngleDeg : 0;
     if (!car.airborne && activeThrottle < 0.05) {
-      car.vel.multiplyScalar(0.85);
-      car.angularVel *= 0.8;
+      car.vel.multiplyScalar(0.84);
+      car.angularVel *= 0.72;
     }
   }
 
@@ -891,10 +1048,35 @@ export function stepPlayerPhysics(
 
   _worldAccel.set(0, 0, 0).addScaledVector(_forward, ax).addScaledVector(_right, ay);
   car.vel.addScaledVector(_worldAccel, dt);
+
+  // Active Electronic Stability Control (ESC): crisp forward tracking & zero snap-spins
+  if (!car.airborne && speed > 0.8) {
+    if (!handbrakeActive) {
+      const lateralKill = Math.min(0.42, dt * 4.2 * Math.min(1.35, surfaceGrip));
+      car.vel.addScaledVector(_right, -vRight * lateralKill);
+    } else if (Math.abs(vRight) > 12 && Math.sign(car.angularVel) !== Math.sign(car.steerAngle)) {
+      car.vel.addScaledVector(_right, -vRight * Math.min(0.18, dt * 1.6));
+    }
+  }
+
   car.pos.addScaledVector(car.vel, dt);
 
-  car.angularVel += (yawTorque / (mass * 1.4)) * dt;
-  car.angularVel *= Math.pow(car.airborne ? 0.65 : handbrakeActive ? 0.14 : 0.02, dt);
+  car.angularVel += (yawTorque / (mass * 1.38)) * dt;
+  if (!car.airborne && !handbrakeActive) {
+    const speedMaxYaw = Math.max(0.38, 2.25 / (1 + speed * 0.012));
+    const idealYawRate = THREE.MathUtils.clamp(
+      (vForward / 2.65) * Math.sin(car.steerAngle) * (isJet ? 0.72 : 0.94),
+      -speedMaxYaw,
+      speedMaxYaw
+    );
+    const escBlend = Math.min(1, dt * (7.5 + surfaceGrip * 2.4));
+    car.angularVel = THREE.MathUtils.lerp(car.angularVel, idealYawRate, escBlend);
+  } else if (handbrakeActive) {
+    car.angularVel = THREE.MathUtils.clamp(car.angularVel, -2.85, 2.85);
+    car.angularVel *= Math.pow(0.18, dt);
+  } else {
+    car.angularVel *= Math.pow(0.65, dt);
+  }
   car.heading += car.angularVel * dt;
 
   // Suspension travel, gravel/washboard chassis shake & pitch slope
@@ -925,7 +1107,7 @@ export function stepPlayerPhysics(
   const squatLong = THREE.MathUtils.clamp(car.gLong * 0.026, -0.045, 0.045);
   const rollWeight = THREE.MathUtils.clamp(car.gLat * 0.035, -0.055, 0.055);
   const travelLimit =
-    (isMonster ? 0.165 : isRaptor ? 0.145 : isDakar ? 0.125 : carSpec.id === 'subaru' ? 0.095 : 0.065) +
+    (isMonster ? 0.165 : isRaptor ? 0.145 : isDakar ? 0.125 : isSuvOrRally ? 0.095 : 0.065) +
     tuned.suspensionTravelBonus;
   const wheelTargets: [number, number, number, number] = car.airborne
     ? [-travelLimit, -travelLimit, -travelLimit * 1.05, -travelLimit * 1.05]
@@ -964,6 +1146,106 @@ export function stepPlayerPhysics(
     car.dirtLevel = Math.max(0, car.dirtLevel - 0.005 * dt);
   }
 
+  // Solid World Obstacle Collisions (buildings, monuments, trees, volcanic spires, drag barriers)
+  if (isFreeRoam && colliders) {
+    const nearby = colliders.query(car.pos.x, car.pos.z, 32);
+    if (nearby.length > 0) {
+      const probeR = isMonster ? 1.32 : 1.04;
+      const probeOffsets = [1.22, 0, -1.22];
+      for (let ci = 0; ci < nearby.length; ci++) {
+        const c = nearby[ci];
+        if (car.pos.y > c.maxY || car.pos.y + 1.9 < c.minY) continue;
+        // Quick broadphase vs car center
+        if (Math.hypot(car.pos.x - c.x, car.pos.z - c.z) > c.r + probeR + 1.6) continue;
+
+        for (let pi = 0; pi < probeOffsets.length; pi++) {
+          const off = probeOffsets[pi];
+          const px = car.pos.x + _forward.x * off;
+          const pz = car.pos.z + _forward.z * off;
+
+          if (c.kind === 'circle') {
+            const dx = px - c.x;
+            const dz = pz - c.z;
+            const minD = c.r + probeR;
+            const dSq = dx * dx + dz * dz;
+            if (dSq < minD * minD) {
+              const d = Math.sqrt(dSq);
+              const nx = d > 1e-4 ? dx / d : -_forward.x;
+              const nz = d > 1e-4 ? dz / d : -_forward.z;
+              const pen = minD - d;
+              car.pos.x += nx * pen;
+              car.pos.z += nz * pen;
+              const vn = car.vel.x * nx + car.vel.z * nz;
+              if (vn < 0) {
+                const hitSpeed = -vn;
+                if (hitSpeed > 1.1) {
+                  callbacks.onImpact(Math.min(28, hitSpeed * 1.15), false, -nx, -nz);
+                }
+                car.vel.x -= nx * vn * 1.06;
+                car.vel.z -= nz * vn * 1.06;
+                const spdNow = car.vel.length();
+                const impactRatio = Math.min(1, hitSpeed / Math.max(2, spdNow + hitSpeed));
+                const damp = hitSpeed > 3.5 ? Math.max(0.26, 0.84 - impactRatio * 0.58) : 0.8;
+                car.vel.multiplyScalar(damp);
+                car.angularVel *= 0.45;
+              }
+            }
+          } else {
+            const dx = px - c.x;
+            const dz = pz - c.z;
+            const lx = dx * c.cos - dz * c.sin;
+            const lz = dx * c.sin + dz * c.cos;
+            const cx = THREE.MathUtils.clamp(lx, -c.hx, c.hx);
+            const cz = THREE.MathUtils.clamp(lz, -c.hz, c.hz);
+            const dlx = lx - cx;
+            const dlz = lz - cz;
+            const dSq = dlx * dlx + dlz * dlz;
+            if (dSq < probeR * probeR) {
+              let nlx = 0;
+              let nlz = 0;
+              let pen = 0;
+              if (dSq > 1e-6) {
+                const d = Math.sqrt(dSq);
+                nlx = dlx / d;
+                nlz = dlz / d;
+                pen = probeR - d;
+              } else {
+                const dpx = c.hx - lx;
+                const dnx = c.hx + lx;
+                const dpz = c.hz - lz;
+                const dnz = c.hz + lz;
+                const minEdge = Math.min(dpx, dnx, dpz, dnz);
+                if (minEdge === dpx) nlx = 1;
+                else if (minEdge === dnx) nlx = -1;
+                else if (minEdge === dpz) nlz = 1;
+                else nlz = -1;
+                pen = minEdge + probeR;
+              }
+              const wnx = nlx * c.cos + nlz * c.sin;
+              const wnz = -nlx * c.sin + nlz * c.cos;
+              car.pos.x += wnx * pen;
+              car.pos.z += wnz * pen;
+              const vn = car.vel.x * wnx + car.vel.z * wnz;
+              if (vn < 0) {
+                const hitSpeed = -vn;
+                if (hitSpeed > 1.1) {
+                  callbacks.onImpact(Math.min(28, hitSpeed * 1.15), false, -wnx, -wnz);
+                }
+                car.vel.x -= wnx * vn * 1.06;
+                car.vel.z -= wnz * vn * 1.06;
+                const spdNow = car.vel.length();
+                const impactRatio = Math.min(1, hitSpeed / Math.max(2, spdNow + hitSpeed));
+                const damp = hitSpeed > 3.5 ? Math.max(0.26, 0.84 - impactRatio * 0.58) : 0.8;
+                car.vel.multiplyScalar(damp);
+                car.angularVel *= 0.45;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   // Barrier Collision (Free Roam uses open-world outer boundary instead of tight track walls)
   if (isFreeRoam) {
     const worldMax = barrierDist;
@@ -972,7 +1254,7 @@ export function stepPlayerPhysics(
       car.pos.x = signX * worldMax;
       if (car.vel.x * signX > 0) {
         callbacks.onImpact(Math.abs(car.vel.x), false, signX, 0);
-        car.vel.x *= -0.45;
+        car.vel.x *= -0.35;
       }
     }
     if (Math.abs(car.pos.z) > worldMax) {
@@ -980,7 +1262,7 @@ export function stepPlayerPhysics(
       car.pos.z = signZ * worldMax;
       if (car.vel.z * signZ > 0) {
         callbacks.onImpact(Math.abs(car.vel.z), false, 0, signZ);
-        car.vel.z *= -0.45;
+        car.vel.z *= -0.35;
       }
     }
   } else {

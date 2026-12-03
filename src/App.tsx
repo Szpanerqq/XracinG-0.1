@@ -2,13 +2,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DrivingHUD } from './components/DrivingHUD';
 import { FestivalGarageModal } from './components/FestivalGarageModal';
 import { MainMenu } from './components/MainMenu';
+import {
+  MobileControlsOverlay,
+  type TouchInputPatch,
+} from './components/MobileControlsOverlay';
 import { PauseModal } from './components/PauseModal';
 import { WorldMapModal } from './components/WorldMapModal';
 import {
   loadControlBindings,
   saveControlBindings,
   type ControlBindings,
+  type KeyAction,
 } from './engine/input';
+import {
+  RadioEngine,
+  type RadioSnapshot,
+  type RadioStationId,
+} from './engine/radio';
 import { SceneManager } from './engine/SceneManager';
 import {
   CARS,
@@ -74,6 +84,16 @@ const INITIAL_TELEMETRY: TelemetryData = {
   speedTrapKmh: 0,
   washFlash: false,
   nearbyFestival: null,
+  dragStatus: 'idle',
+  dragZeroToHundredMs: null,
+  dragQuarterMs: null,
+  dragHalfMs: null,
+  dragMileMs: null,
+  dragRunMs: 0,
+  dragVmaxKmh: 0,
+  discoveredEggsCount: 0,
+  totalEggsCount: 10,
+  newlyDiscoveredEgg: null,
 };
 
 export default function App() {
@@ -81,25 +101,11 @@ export default function App() {
   const sceneRef = useRef<SceneManager | null>(null);
 
   const [config, setConfig] = useState<GameConfig>(INITIAL_CONFIG);
-  const [tuningByCar, setTuningByCar] = useState<Record<CarId, CarTuning>>(() => ({
-    gt3rs: { ...DEFAULT_TUNING_BY_CAR.gt3rs },
-    raptor: { ...DEFAULT_TUNING_BY_CAR.raptor },
-    lfa: { ...DEFAULT_TUNING_BY_CAR.lfa },
-    r34: { ...DEFAULT_TUNING_BY_CAR.r34 },
-    dakar: { ...DEFAULT_TUNING_BY_CAR.dakar },
-    monster: { ...DEFAULT_TUNING_BY_CAR.monster },
-    f40: { ...DEFAULT_TUNING_BY_CAR.f40 },
-    supra: { ...DEFAULT_TUNING_BY_CAR.supra },
-    m3e30: { ...DEFAULT_TUNING_BY_CAR.m3e30 },
-    quattro: { ...DEFAULT_TUNING_BY_CAR.quattro },
-    subaru: { ...DEFAULT_TUNING_BY_CAR.subaru },
-    silvia: { ...DEFAULT_TUNING_BY_CAR.silvia },
-    passat: { ...DEFAULT_TUNING_BY_CAR.passat },
-    abarth: { ...DEFAULT_TUNING_BY_CAR.abarth },
-    alfa: { ...DEFAULT_TUNING_BY_CAR.alfa },
-    senna: { ...DEFAULT_TUNING_BY_CAR.senna },
-    f1: { ...DEFAULT_TUNING_BY_CAR.f1 },
-  }));
+  const [tuningByCar, setTuningByCar] = useState<Record<CarId, CarTuning>>(() =>
+    Object.fromEntries(
+      Object.entries(DEFAULT_TUNING_BY_CAR).map(([id, t]) => [id, { ...t }])
+    ) as Record<CarId, CarTuning>
+  );
   const [bindings, setBindings] = useState<ControlBindings>(() =>
     loadControlBindings()
   );
@@ -111,6 +117,36 @@ export default function App() {
   const [contextLost, setContextLost] = useState(false);
   const [minimapData, setMinimapData] = useState<MinimapTrackData | null>(null);
   const [telemetry, setTelemetry] = useState<TelemetryData>(INITIAL_TELEMETRY);
+
+  const radioRef = useRef<RadioEngine | null>(null);
+  if (!radioRef.current) {
+    let savedStation: RadioStationId = 'los_santos';
+    let savedVol = 0.38;
+    let savedMuted = false;
+    try {
+      const raw = localStorage.getItem('xracing_radio_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          stationId?: RadioStationId;
+          volume?: number;
+          muted?: boolean;
+        };
+        if (parsed.stationId) savedStation = parsed.stationId;
+        if (typeof parsed.volume === 'number') savedVol = parsed.volume;
+        if (typeof parsed.muted === 'boolean') savedMuted = parsed.muted;
+      }
+    } catch {
+      // Ignore storage error
+    }
+    radioRef.current = new RadioEngine(savedStation, savedVol, savedMuted);
+  }
+  const [radioState, setRadioState] = useState<RadioSnapshot>(() =>
+    radioRef.current!.getSnapshot()
+  );
+  const [radioToastSeq, setRadioToastSeq] = useState(0);
+  const prevTrackKeyRef = useRef(
+    `${radioState.stationId}:${radioState.trackTitle}`
+  );
 
   const inGameRef = useRef(inGame);
   inGameRef.current = inGame;
@@ -177,6 +213,12 @@ export default function App() {
           sceneRef.current?.setPaused(true);
         }
       },
+      onRadioNextStation: () => {
+        radioRef.current?.nextStation(true);
+      },
+      onRadioNextTrack: () => {
+        radioRef.current?.nextTrack();
+      },
       onContextLost: (lost) => setContextLost(lost),
       onMinimapReady: (data) => setMinimapData(data),
     });
@@ -187,6 +229,47 @@ export default function App() {
     return () => {
       manager.dispose();
       sceneRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const engine = radioRef.current;
+    if (!engine) return;
+    const unsub = engine.subscribe((snap) => {
+      setRadioState(snap);
+      try {
+        localStorage.setItem(
+          'xracing_radio_v1',
+          JSON.stringify({
+            stationId: snap.stationId,
+            volume: snap.volume,
+            muted: snap.muted,
+          })
+        );
+      } catch {
+        // Ignore storage error
+      }
+      const key = `${snap.stationId}:${snap.trackTitle}`;
+      if (key !== prevTrackKeyRef.current) {
+        prevTrackKeyRef.current = key;
+        if (inGameRef.current) {
+          setRadioToastSeq((s) => s + 1);
+        }
+      }
+    });
+
+    const unlock = () => {
+      engine.unlockAndStart();
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+
+    return () => {
+      unsub();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      engine.dispose();
+      radioRef.current = null;
     };
   }, []);
 
@@ -361,6 +444,47 @@ export default function App() {
     sceneRef.current?.setPaused(false);
   }, []);
 
+  const handleSelectRadioStation = useCallback((id: RadioStationId) => {
+    radioRef.current?.setStation(id, true);
+  }, []);
+
+  const handleNextRadioStation = useCallback(() => {
+    radioRef.current?.nextStation(true);
+  }, []);
+
+  const handleNextRadioTrack = useCallback(() => {
+    radioRef.current?.nextTrack();
+  }, []);
+
+  const handleToggleRadioMute = useCallback(() => {
+    radioRef.current?.toggleMute();
+  }, []);
+
+  const handleChangeRadioVolume = useCallback((vol: number) => {
+    radioRef.current?.setVolume(vol);
+  }, []);
+
+  const handleTouchInput = useCallback((patch: TouchInputPatch) => {
+    sceneRef.current?.setTouchInput(patch);
+  }, []);
+
+  const handleResetTouch = useCallback(() => {
+    sceneRef.current?.resetTouchInput();
+  }, []);
+
+  const handleMobileAction = useCallback((action: KeyAction) => {
+    sceneRef.current?.triggerAction(action);
+  }, []);
+
+  const handleToggleMobileControls = useCallback((enabled: boolean) => {
+    setBindings((prev) => {
+      const next = { ...prev, mobileControls: enabled };
+      saveControlBindings(next);
+      sceneRef.current?.setBindings(next);
+      return next;
+    });
+  }, []);
+
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0b0d11]">
       {/* Isolated WebGL Viewport Container */}
@@ -386,12 +510,20 @@ export default function App() {
           config={config}
           tuningByCar={tuningByCar}
           bindings={bindings}
+          radioState={radioState}
           onChangeConfig={handleConfigChange}
           onSelectCar={handleSelectCar}
           onChangeTuning={handleChangeTuning}
           onResetTuning={handleResetTuning}
           onChangeBindings={handleBindingsChange}
-          onStart={handleStart}
+          onSelectRadioStation={handleSelectRadioStation}
+          onNextRadioTrack={handleNextRadioTrack}
+          onToggleRadioMute={handleToggleRadioMute}
+          onChangeRadioVolume={handleChangeRadioVolume}
+          onStart={() => {
+            radioRef.current?.unlockAndStart();
+            handleStart();
+          }}
         />
       )}
 
@@ -402,6 +534,12 @@ export default function App() {
           minimapData={minimapData}
           sessionMode={config.sessionMode}
           hudHidden={hudHidden}
+          mobileControls={bindings.mobileControls}
+          radioState={radioState}
+          radioToastSeq={radioToastSeq}
+          onNextRadioStation={handleNextRadioStation}
+          onNextRadioTrack={handleNextRadioTrack}
+          onToggleRadioMute={handleToggleRadioMute}
           onToggleHud={() => setHudHidden((prev) => !prev)}
           onCycleCamera={handleCycleCamera}
           onOpenMap={handleOpenMap}
@@ -411,6 +549,23 @@ export default function App() {
           onExitToMenu={handleExitToMenu}
         />
       )}
+
+      {/* Mobile Touch Steering Wheel & Pedals Overlay */}
+      {inGame &&
+        bindings.mobileControls &&
+        !paused &&
+        !worldMapOpen &&
+        !festivalOpen &&
+        !telemetry.stageFinished && (
+          <MobileControlsOverlay
+            gearboxMode={telemetry.gearboxMode}
+            headlightsOn={telemetry.headlightsOn}
+            steerSensitivity={bindings.mobileSteerSensitivity}
+            onTouchInput={handleTouchInput}
+            onResetTouch={handleResetTouch}
+            onAction={handleMobileAction}
+          />
+        )}
 
       {/* Interactive Full World Map [M] */}
       {inGame && worldMapOpen && (
@@ -442,6 +597,13 @@ export default function App() {
       {/* Pause Modal */}
       {inGame && paused && !worldMapOpen && !festivalOpen && (
         <PauseModal
+          radioState={radioState}
+          mobileControls={bindings.mobileControls}
+          onToggleMobileControls={handleToggleMobileControls}
+          onNextRadioStation={handleNextRadioStation}
+          onNextRadioTrack={handleNextRadioTrack}
+          onToggleRadioMute={handleToggleRadioMute}
+          onChangeRadioVolume={handleChangeRadioVolume}
           onResume={handleResume}
           onReset={handleReset}
           onExitToMenu={handleExitToMenu}

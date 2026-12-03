@@ -79,6 +79,28 @@ export function WorldMapModal({
         z: trackData.volcanoPos.z,
       });
     }
+    if (trackData.mountainCityPos) {
+      list.push({
+        id: 'poi_mountain_city',
+        label: 'Miasto w Górach',
+        category: 'Alpejskie Miasteczko · +92 m',
+        badge: 'MG',
+        color: '#0ea5e9',
+        x: trackData.mountainCityPos.x,
+        z: trackData.mountainCityPos.z,
+      });
+    }
+    if (trackData.mountainsPos) {
+      list.push({
+        id: 'poi_mountains',
+        label: 'Góry Horizon · Szczyty',
+        category: 'Alpejskie Pasmo · Kolej Linowa',
+        badge: 'G',
+        color: '#475569',
+        x: trackData.mountainsPos.x,
+        z: trackData.mountainsPos.z,
+      });
+    }
     if (trackData.canyonPos) {
       list.push({
         id: 'poi_canyon',
@@ -110,6 +132,61 @@ export function WorldMapModal({
         color: '#6366f1',
         x: trackData.londonPos.x,
         z: trackData.londonPos.z,
+      });
+    }
+    if (trackData.moscowPos) {
+      list.push({
+        id: 'poi_moscow',
+        label: 'Moskwa',
+        category: 'Plac Czerwony · Kreml · Moskwa-City',
+        badge: 'M',
+        color: '#dc2626',
+        x: trackData.moscowPos.x,
+        z: trackData.moscowPos.z,
+      });
+    }
+    if (trackData.tokyoPos) {
+      list.push({
+        id: 'poi_tokyo',
+        label: 'Tokio',
+        category: 'Shibuya · Tokyo Tower · Shuto',
+        badge: 'TK',
+        color: '#ec4899',
+        x: trackData.tokyoPos.x,
+        z: trackData.tokyoPos.z,
+      });
+    }
+    if (trackData.lublinPos) {
+      list.push({
+        id: 'poi_lublin',
+        label: 'Lublin',
+        category: 'Stare Miasto · Zamek · Brama',
+        badge: 'LU',
+        color: '#e11d48',
+        x: trackData.lublinPos.x,
+        z: trackData.lublinPos.z,
+      });
+    }
+    if (trackData.losAngelesPos) {
+      list.push({
+        id: 'poi_los_angeles',
+        label: 'Los Angeles',
+        category: 'Downtown · Zatoka · Molo',
+        badge: 'LA',
+        color: '#f97316',
+        x: trackData.losAngelesPos.x,
+        z: trackData.losAngelesPos.z,
+      });
+    }
+    if (trackData.lakePos) {
+      list.push({
+        id: 'poi_lake',
+        label: 'Wielkie Jezioro Horizon',
+        category: 'Wyspa i most · Akwen',
+        badge: 'J',
+        color: '#0284c7',
+        x: trackData.lakePos.x,
+        z: trackData.lakePos.z,
       });
     }
     if (trackData.edinburghPos) {
@@ -145,10 +222,21 @@ export function WorldMapModal({
         z: trackData.dzbeninPos.z,
       });
     }
+    if (trackData.dragZonePos) {
+      list.push({
+        id: 'poi_drag',
+        label: 'Strefa Drag · Start (3.1 km)',
+        category: 'Pas 2000+ km/h · V-Max',
+        badge: 'DR',
+        color: '#f59e0b',
+        x: trackData.dragZonePos.x,
+        z: trackData.dragZonePos.startZ,
+      });
+    }
     if (trackData.testZonePos) {
       list.push({
         id: 'poi_test',
-        label: 'Strefa Testów & Drag',
+        label: 'Strefa Testów & Skoki',
         category: 'Proving Ground',
         badge: 'T',
         color: '#06b6d4',
@@ -252,6 +340,10 @@ export function WorldMapModal({
           ctx.strokeStyle = '#d99b52';
           ctx.lineWidth = Math.max(1.8, 2.0 * Math.sqrt(zoom));
           ctx.setLineDash([5, 4]);
+        } else if (extra.kind === 'crosscountry') {
+          ctx.strokeStyle = '#4ade80';
+          ctx.lineWidth = Math.max(1.8, 2.0 * Math.sqrt(zoom));
+          ctx.setLineDash([6, 4]);
         } else {
           ctx.strokeStyle = '#f1f5f9';
           ctx.lineWidth = Math.max(2.4, 2.8 * Math.sqrt(zoom));
@@ -306,6 +398,35 @@ export function WorldMapModal({
         ctx.lineTo(toX(trackData.finishLine.x2), toY(trackData.finishLine.z2));
         ctx.stroke();
       }
+    }
+
+    // 2b. Dedicated Strefa Drag 3.1 km Strip
+    if (trackData.dragZonePos) {
+      const dx = toX(trackData.dragZonePos.x);
+      const yStart = toY(trackData.dragZonePos.startZ);
+      const yFinish = toY(trackData.dragZonePos.finishZ);
+      ctx.save();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = Math.max(4, 5.2 * Math.sqrt(zoom));
+      ctx.beginPath();
+      ctx.moveTo(dx, yStart + 6);
+      ctx.lineTo(dx, yFinish - 10);
+      ctx.stroke();
+      ctx.strokeStyle = '#18181b';
+      ctx.lineWidth = Math.max(2, 2.6 * Math.sqrt(zoom));
+      ctx.stroke();
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(dx - 8, yStart);
+      ctx.lineTo(dx + 8, yStart);
+      ctx.stroke();
+      ctx.strokeStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.moveTo(dx - 8, yFinish);
+      ctx.lineTo(dx + 8, yFinish);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // 3. Stunt Ramps
@@ -391,6 +512,15 @@ export function WorldMapModal({
     if (trackData.londonPos) {
       drawMarkerWithLabel(trackData.londonPos.x, trackData.londonPos.z, '#6366f1', 'L', 'Londyn');
     }
+    if (trackData.lublinPos) {
+      drawMarkerWithLabel(trackData.lublinPos.x, trackData.lublinPos.z, '#e11d48', 'LU', 'Lublin');
+    }
+    if (trackData.losAngelesPos) {
+      drawMarkerWithLabel(trackData.losAngelesPos.x, trackData.losAngelesPos.z, '#f97316', 'LA', 'Los Angeles');
+    }
+    if (trackData.lakePos) {
+      drawMarkerWithLabel(trackData.lakePos.x, trackData.lakePos.z, '#0284c7', 'J', 'Wielkie Jezioro');
+    }
     if (trackData.sandyShoresPos) {
       drawMarkerWithLabel(trackData.sandyShoresPos.x, trackData.sandyShoresPos.z, '#f59e0b', 'S', 'Sandy Shores');
     }
@@ -403,8 +533,29 @@ export function WorldMapModal({
     if (trackData.volcanoPos) {
       drawMarkerWithLabel(trackData.volcanoPos.x, trackData.volcanoPos.z, '#dc2626', 'W', 'Wulkan');
     }
+    if (trackData.mountainsPos) {
+      drawMarkerWithLabel(trackData.mountainsPos.x, trackData.mountainsPos.z, '#475569', 'G', 'Góry Horizon');
+    }
+    if (trackData.mountainCityPos) {
+      drawMarkerWithLabel(trackData.mountainCityPos.x, trackData.mountainCityPos.z, '#0ea5e9', 'MG', 'Miasto w Górach');
+    }
     if (trackData.canyonPos) {
       drawMarkerWithLabel(trackData.canyonPos.x, trackData.canyonPos.z, '#c2410c', 'K', 'Kanion');
+    }
+    if (trackData.moscowPos) {
+      drawMarkerWithLabel(trackData.moscowPos.x, trackData.moscowPos.z, '#dc2626', 'M', 'Moskwa');
+    }
+    if (trackData.tokyoPos) {
+      drawMarkerWithLabel(trackData.tokyoPos.x, trackData.tokyoPos.z, '#ec4899', 'TK', 'Tokio');
+    }
+    if (trackData.dragZonePos) {
+      drawMarkerWithLabel(
+        trackData.dragZonePos.x,
+        trackData.dragZonePos.startZ,
+        '#f59e0b',
+        'DR',
+        'Strefa Drag'
+      );
     }
     if (trackData.testZonePos) {
       drawMarkerWithLabel(trackData.testZonePos.x, trackData.testZonePos.z, '#06b6d4', 'T', 'Strefa Testów');
@@ -650,6 +801,7 @@ export function WorldMapModal({
             )}
 
             <div className="mt-auto pt-3 border-t border-white/10 text-[11px] text-gray-400 space-y-1">
+              <div>Drogi: Białe = Asfalt · Pomarańczowe = Rajd · Zielone = Przełaj</div>
               <div>Kółko myszy: Zoom · Przeciąganie: Przesuwanie</div>
               <div>Klik na mapie: Natychmiastowa teleportacja</div>
             </div>

@@ -20,7 +20,25 @@ export type CarId =
   | 'abarth'
   | 'alfa'
   | 'senna'
-  | 'f1';
+  | 'f1'
+  | 'charger_drag'
+  | 'gtr_drag'
+  | 'hyper2000'
+  | 'chiron_ss'
+  | 'jesko'
+  | 'svj'
+  | 'rx7'
+  | 'nsx'
+  | 'evo9'
+  | 'z350'
+  | 'viper_acr'
+  | 'gt500'
+  | 'c8z'
+  | 'amg_gt'
+  | 'rs6'
+  | 'g63_4x4'
+  | 'niva_rally'
+  | 'trackhawk';
 export type SessionMode = 'solo' | 'ai' | 'freeroam';
 
 export type EngineSoundType =
@@ -37,7 +55,10 @@ export type EngineSoundType =
   | 's14'
   | 'rb26'
   | 'boxer6'
-  | 'v10';
+  | 'v10'
+  | 'v12'
+  | 'rotary'
+  | 'jet';
 
 export interface CarSpec {
   id: CarId;
@@ -447,6 +468,412 @@ export const CARS: Record<CarId, CarSpec> = {
     tireGrip: 1.56,
     engineType: 'v6f1',
   },
+  charger_drag: {
+    id: 'charger_drag',
+    name: '1970 Dodge Charger R/T Pro Mod',
+    subtitle: 'Strefa Drag Spec · 9.4L Hemi Blower · Wheelie Bar & Spadochrony',
+    engineLabel: '9.4L V8 Hemi Blower',
+    powerLabel: '1480 KM',
+    basePowerHp: 1480,
+    drivetrainLabel: 'RWD Drag Slicks',
+    drivetrain: 'rwd',
+    massKg: 1340,
+    idleRpm: 1050,
+    maxRpm: 8400,
+    shiftUpRpm: 7950,
+    shiftDownRpm: 3100,
+    defaultMaxBoost: 2.3,
+    wheelRadius: 0.42,
+    baseTorque: 1620,
+    finalDrive: 3.35,
+    gearRatios: [-3.2, 3.35, 2.2, 1.52, 1.12, 0.88, 0.72],
+    aeroDrag: 0.36,
+    tireGrip: 1.48,
+    engineType: 'v8sc',
+  },
+  gtr_drag: {
+    id: 'gtr_drag',
+    name: 'Nissan GT-R (R35) Alpha-20 Drag',
+    subtitle: 'Billet VR38 Twin-Turbo · 2150 KM · Wydech z Maski & Spadochrony',
+    engineLabel: '4.1L VR38 Billet TT',
+    powerLabel: '2150 KM',
+    basePowerHp: 2150,
+    drivetrainLabel: 'AWD Drag Launch',
+    drivetrain: 'awd',
+    massKg: 1490,
+    idleRpm: 1200,
+    maxRpm: 9400,
+    shiftUpRpm: 8950,
+    shiftDownRpm: 3800,
+    defaultMaxBoost: 2.4,
+    wheelRadius: 0.38,
+    baseTorque: 1980,
+    finalDrive: 3.12,
+    gearRatios: [-3.2, 3.45, 2.28, 1.58, 1.15, 0.88, 0.7],
+    aeroDrag: 0.29,
+    tireGrip: 1.56,
+    engineType: 'rb26',
+  },
+  hyper2000: {
+    id: 'hyper2000',
+    name: 'Apex Hyperion-X 2000 (Mach 1.6)',
+    subtitle: 'Hipersoniczny Bolide Jet · Podwójny Dopalacz · 2000+ km/h V-Max',
+    engineLabel: 'Twin-Turbine Afterburner',
+    powerLabel: '5600 KM',
+    basePowerHp: 5600,
+    drivetrainLabel: 'AWD LSR Jet',
+    drivetrain: 'awd',
+    massKg: 1120,
+    idleRpm: 3200,
+    maxRpm: 16800,
+    shiftUpRpm: 16000,
+    shiftDownRpm: 6800,
+    defaultMaxBoost: 2.4,
+    wheelRadius: 0.36,
+    baseTorque: 11200,
+    finalDrive: 2.15,
+    gearRatios: [-3.1, 3.2, 2.15, 1.52, 1.12, 0.82, 0.42],
+    aeroDrag: 0.013,
+    tireGrip: 1.75,
+    engineType: 'jet',
+  },
+  chiron_ss: {
+    id: 'chiron_ss',
+    name: 'Bugatti Chiron Super Sport 300+',
+    subtitle: 'Longtail Rekordzista · 8.0L W16 Quad-Turbo · 490+ km/h V-Max',
+    engineLabel: '8.0L W16 Quad-Turbo',
+    powerLabel: '1600 KM',
+    basePowerHp: 1600,
+    drivetrainLabel: 'AWD Hypercar',
+    drivetrain: 'awd',
+    massKg: 1995,
+    idleRpm: 850,
+    maxRpm: 7200,
+    shiftUpRpm: 6850,
+    shiftDownRpm: 2800,
+    defaultMaxBoost: 2.3,
+    baseTorque: 1380,
+    finalDrive: 2.85,
+    gearRatios: [-3.2, 3.25, 2.18, 1.54, 1.15, 0.88, 0.68],
+    aeroDrag: 0.22,
+    tireGrip: 1.38,
+    engineType: 'v12',
+  },
+  jesko: {
+    id: 'jesko',
+    name: 'Koenigsegg Jesko Absolut',
+    subtitle: 'Szwedzki Pocisk · 5.0L V8 Twin-Turbo · Ultra-Niskie Opory Aero',
+    engineLabel: '5.0L V8 Twin-Turbo',
+    powerLabel: '1625 KM',
+    basePowerHp: 1625,
+    drivetrainLabel: 'RWD Megacar',
+    drivetrain: 'rwd',
+    massKg: 1390,
+    idleRpm: 950,
+    maxRpm: 8500,
+    shiftUpRpm: 8100,
+    shiftDownRpm: 3300,
+    defaultMaxBoost: 2.3,
+    baseTorque: 1240,
+    finalDrive: 2.78,
+    gearRatios: [-3.2, 3.3, 2.22, 1.58, 1.18, 0.9, 0.69],
+    aeroDrag: 0.2,
+    tireGrip: 1.34,
+    engineType: 'v8tt',
+  },
+  svj: {
+    id: 'svj',
+    name: 'Lamborghini Aventador SVJ',
+    subtitle: 'ALA 2.0 Aero · 6.5L V12 Wolnossący · Karbonowe Skrzydło',
+    engineLabel: '6.5L V12 L539 NA',
+    powerLabel: '770 KM',
+    basePowerHp: 770,
+    drivetrainLabel: 'AWD Haldex V12',
+    drivetrain: 'awd',
+    massKg: 1525,
+    idleRpm: 1000,
+    maxRpm: 8700,
+    shiftUpRpm: 8300,
+    shiftDownRpm: 3400,
+    defaultMaxBoost: 0,
+    naturallyAspirated: true,
+    baseTorque: 640,
+    finalDrive: 3.45,
+    gearRatios: [-3.2, 3.55, 2.38, 1.72, 1.32, 1.04, 0.82],
+    aeroDrag: 0.31,
+    tireGrip: 1.32,
+    engineType: 'v12',
+  },
+  rx7: {
+    id: 'rx7',
+    name: 'Mazda RX-7 (FD3S) Spirit R',
+    subtitle: 'Tokio Legenda Wankel · 1.3L 13B Twin-Rotor · 9200 RPM Drift',
+    engineLabel: '1.3L 13B-REW Rotary',
+    powerLabel: '360 KM',
+    basePowerHp: 360,
+    drivetrainLabel: 'RWD Rotary Twin-Turbo',
+    drivetrain: 'rwd',
+    massKg: 1260,
+    idleRpm: 1100,
+    maxRpm: 9200,
+    shiftUpRpm: 8700,
+    shiftDownRpm: 3600,
+    defaultMaxBoost: 1.9,
+    baseTorque: 335,
+    finalDrive: 3.92,
+    gearRatios: [-3.3, 3.62, 2.34, 1.66, 1.26, 1.0, 0.81],
+    aeroDrag: 0.33,
+    tireGrip: 1.03,
+    engineType: 'rotary',
+  },
+  nsx: {
+    id: 'nsx',
+    name: '1992 Honda NSX-R (NA1)',
+    subtitle: 'Złota Era JDM · 3.0L VTEC C30A NA · Zestrojone przez Sennę',
+    engineLabel: '3.0L V6 VTEC NA',
+    powerLabel: '290 KM',
+    basePowerHp: 290,
+    drivetrainLabel: 'RWD Mid-Engine',
+    drivetrain: 'rwd',
+    massKg: 1230,
+    idleRpm: 950,
+    maxRpm: 8300,
+    shiftUpRpm: 7900,
+    shiftDownRpm: 3200,
+    defaultMaxBoost: 0,
+    naturallyAspirated: true,
+    baseTorque: 305,
+    finalDrive: 4.06,
+    gearRatios: [-3.3, 3.58, 2.36, 1.68, 1.28, 1.0, 0.82],
+    aeroDrag: 0.31,
+    tireGrip: 1.12,
+    engineType: 's14',
+  },
+  evo9: {
+    id: 'evo9',
+    name: 'Mitsubishi Lancer Evo IX MR',
+    subtitle: 'Rajdowy Wojownik · 2.0L 4G63 MIVEC Turbo · Super AYC',
+    engineLabel: '2.0L 4G63 Turbo',
+    powerLabel: '390 KM',
+    basePowerHp: 390,
+    drivetrainLabel: 'AWD Super AYC',
+    drivetrain: 'awd',
+    massKg: 1410,
+    idleRpm: 940,
+    maxRpm: 8000,
+    shiftUpRpm: 7550,
+    shiftDownRpm: 3050,
+    defaultMaxBoost: 2.1,
+    baseTorque: 445,
+    finalDrive: 4.15,
+    gearRatios: [-3.35, 3.52, 2.34, 1.7, 1.3, 1.02, 0.82],
+    aeroDrag: 0.39,
+    tireGrip: 1.13,
+    engineType: 'sr20',
+  },
+  z350: {
+    id: 'z350',
+    name: 'Nissan 350Z (Z33) Tokyo Drift',
+    subtitle: 'Shibuya Widebody · 3.5L VQ35 Twin-Turbo · Szpera Drift',
+    engineLabel: '3.5L VQ35 Twin-Turbo',
+    powerLabel: '410 KM',
+    basePowerHp: 410,
+    drivetrainLabel: 'RWD Drift Spec',
+    drivetrain: 'rwd',
+    massKg: 1440,
+    idleRpm: 920,
+    maxRpm: 7800,
+    shiftUpRpm: 7350,
+    shiftDownRpm: 2950,
+    defaultMaxBoost: 1.9,
+    baseTorque: 420,
+    finalDrive: 3.72,
+    gearRatios: [-3.3, 3.6, 2.28, 1.6, 1.24, 1.0, 0.82],
+    aeroDrag: 0.35,
+    tireGrip: 1.01,
+    engineType: 'rb26',
+  },
+  viper_acr: {
+    id: 'viper_acr',
+    name: '2017 Dodge Viper ACR Extreme',
+    subtitle: 'Król Nürburgringu · 8.4L V10 NA · Ogromny Docisk Aero',
+    engineLabel: '8.4L V10 NA',
+    powerLabel: '655 KM',
+    basePowerHp: 655,
+    drivetrainLabel: 'RWD Track Monster',
+    drivetrain: 'rwd',
+    massKg: 1520,
+    idleRpm: 820,
+    maxRpm: 6800,
+    shiftUpRpm: 6400,
+    shiftDownRpm: 2500,
+    defaultMaxBoost: 0,
+    naturallyAspirated: true,
+    baseTorque: 760,
+    finalDrive: 3.45,
+    gearRatios: [-3.2, 3.4, 2.24, 1.62, 1.24, 1.0, 0.78],
+    aeroDrag: 0.36,
+    tireGrip: 1.36,
+    engineType: 'v10',
+  },
+  gt500: {
+    id: 'gt500',
+    name: 'Ford Mustang Shelby GT500',
+    subtitle: 'Amerykański Drapieżnik · 5.2L Predator V8 Kompresor · Line Lock',
+    engineLabel: '5.2L V8 Predator SC',
+    powerLabel: '770 KM',
+    basePowerHp: 770,
+    drivetrainLabel: 'RWD Muscle',
+    drivetrain: 'rwd',
+    massKg: 1890,
+    idleRpm: 800,
+    maxRpm: 7500,
+    shiftUpRpm: 7100,
+    shiftDownRpm: 2700,
+    defaultMaxBoost: 1.9,
+    baseTorque: 845,
+    finalDrive: 3.55,
+    gearRatios: [-3.25, 3.48, 2.26, 1.6, 1.22, 0.96, 0.76],
+    aeroDrag: 0.35,
+    tireGrip: 1.16,
+    engineType: 'v8sc',
+  },
+  c8z: {
+    id: 'c8z',
+    name: 'Chevrolet Corvette Z06 (C8)',
+    subtitle: 'Płaski Wał LT6 · 5.5L V8 NA 8600 RPM · Centralny Silnik',
+    engineLabel: '5.5L LT6 Flat-Plane V8',
+    powerLabel: '670 KM',
+    basePowerHp: 670,
+    drivetrainLabel: 'RWD Mid-Engine',
+    drivetrain: 'rwd',
+    massKg: 1560,
+    idleRpm: 950,
+    maxRpm: 8600,
+    shiftUpRpm: 8200,
+    shiftDownRpm: 3300,
+    defaultMaxBoost: 0,
+    naturallyAspirated: true,
+    baseTorque: 575,
+    finalDrive: 3.62,
+    gearRatios: [-3.2, 3.62, 2.42, 1.74, 1.32, 1.04, 0.82],
+    aeroDrag: 0.32,
+    tireGrip: 1.28,
+    engineType: 'v10',
+  },
+  amg_gt: {
+    id: 'amg_gt',
+    name: 'Mercedes-AMG GT Black Series',
+    subtitle: 'Affalterbach GT3 · 4.0L V8 BiTurbo · Karbonowy Splitter',
+    engineLabel: '4.0L V8 Flat-Plane BiTurbo',
+    powerLabel: '730 KM',
+    basePowerHp: 730,
+    drivetrainLabel: 'RWD Track GT',
+    drivetrain: 'rwd',
+    massKg: 1540,
+    idleRpm: 900,
+    maxRpm: 7600,
+    shiftUpRpm: 7200,
+    shiftDownRpm: 2900,
+    defaultMaxBoost: 2.0,
+    baseTorque: 740,
+    finalDrive: 3.38,
+    gearRatios: [-3.2, 3.55, 2.36, 1.7, 1.3, 1.02, 0.8],
+    aeroDrag: 0.33,
+    tireGrip: 1.29,
+    engineType: 'v8tt',
+  },
+  rs6: {
+    id: 'rs6',
+    name: 'Audi RS6 Avant Performance',
+    subtitle: 'Król Autostrady i Moskwy · 4.0L V8 BiTurbo · Kombi 305+ km/h',
+    engineLabel: '4.0L V8 TFSI BiTurbo',
+    powerLabel: '630 KM',
+    basePowerHp: 630,
+    drivetrainLabel: 'AWD Quattro Sport',
+    drivetrain: 'awd',
+    massKg: 2075,
+    idleRpm: 780,
+    maxRpm: 7000,
+    shiftUpRpm: 6600,
+    shiftDownRpm: 2400,
+    defaultMaxBoost: 2.0,
+    baseTorque: 790,
+    finalDrive: 3.22,
+    gearRatios: [-3.3, 3.52, 2.28, 1.62, 1.24, 0.96, 0.76],
+    aeroDrag: 0.31,
+    tireGrip: 1.16,
+    engineType: 'v8tt',
+  },
+  g63_4x4: {
+    id: 'g63_4x4',
+    name: 'Mercedes-AMG G 63 4x4²',
+    subtitle: 'Mosty Portalowe · 4.0L V8 BiTurbo · Bestia w Góry i Przełaj',
+    engineLabel: '4.0L V8 BiTurbo 4x4²',
+    powerLabel: '680 KM',
+    basePowerHp: 680,
+    drivetrainLabel: 'AWD 4x4 Portal',
+    drivetrain: 'awd',
+    massKg: 2520,
+    idleRpm: 780,
+    maxRpm: 6800,
+    shiftUpRpm: 6350,
+    shiftDownRpm: 2300,
+    defaultMaxBoost: 1.9,
+    wheelRadius: 0.44,
+    baseTorque: 860,
+    finalDrive: 4.05,
+    gearRatios: [-3.35, 3.5, 2.28, 1.64, 1.24, 0.98, 0.78],
+    aeroDrag: 0.54,
+    tireGrip: 1.14,
+    engineType: 'v8tt',
+  },
+  niva_rally: {
+    id: 'niva_rally',
+    name: 'Łada Niva 4x4 Dakar (Moskwa Spec)',
+    subtitle: 'Tajga & Przełaj · 2.0L Turbo Rajd · Klatka & Bagażnik Wyprawowy',
+    engineLabel: '2.0L Turbo Dakar Spec',
+    powerLabel: '320 KM',
+    basePowerHp: 320,
+    drivetrainLabel: 'AWD 4x4 Blokada',
+    drivetrain: 'awd',
+    massKg: 1280,
+    idleRpm: 880,
+    maxRpm: 7600,
+    shiftUpRpm: 7100,
+    shiftDownRpm: 2700,
+    defaultMaxBoost: 2.0,
+    wheelRadius: 0.38,
+    baseTorque: 385,
+    finalDrive: 4.25,
+    gearRatios: [-3.4, 3.6, 2.38, 1.72, 1.3, 1.02, 0.82],
+    aeroDrag: 0.45,
+    tireGrip: 1.09,
+    engineType: 'r5',
+  },
+  trackhawk: {
+    id: 'trackhawk',
+    name: 'Jeep Grand Cherokee Trackhawk',
+    subtitle: 'SUV Hellcat · 6.2L V8 Kompresor · Launch Control AWD',
+    engineLabel: '6.2L V8 Hellcat SC',
+    powerLabel: '717 KM',
+    basePowerHp: 717,
+    drivetrainLabel: 'AWD Hellcat SUV',
+    drivetrain: 'awd',
+    massKg: 2390,
+    idleRpm: 780,
+    maxRpm: 6600,
+    shiftUpRpm: 6200,
+    shiftDownRpm: 2300,
+    defaultMaxBoost: 1.9,
+    wheelRadius: 0.38,
+    baseTorque: 875,
+    finalDrive: 3.7,
+    gearRatios: [-3.35, 3.48, 2.26, 1.62, 1.24, 0.98, 0.78],
+    aeroDrag: 0.44,
+    tireGrip: 1.18,
+    engineType: 'v8sc',
+  },
 };
 
 export type EngineStage = 1 | 2 | 3;
@@ -509,6 +936,24 @@ export const DEFAULT_TUNING_BY_CAR: Record<CarId, CarTuning> = {
   alfa: makeDefaultTuning('semislick', 'stock', 'sport'),
   senna: makeDefaultTuning('slick', 'huge', 'sport'),
   f1: makeDefaultTuning('slick', 'huge', 'low'),
+  charger_drag: makeDefaultTuning('slick', 'stock', 'sport'),
+  gtr_drag: makeDefaultTuning('slick', 'huge', 'low'),
+  hyper2000: makeDefaultTuning('slick', 'huge', 'low'),
+  chiron_ss: makeDefaultTuning('slick', 'gt', 'low'),
+  jesko: makeDefaultTuning('slick', 'huge', 'low'),
+  svj: makeDefaultTuning('slick', 'huge', 'sport'),
+  rx7: makeDefaultTuning('drift', 'gt', 'sport'),
+  nsx: makeDefaultTuning('semislick', 'gt', 'sport'),
+  evo9: makeDefaultTuning('rally', 'gt', 'stock'),
+  z350: makeDefaultTuning('drift', 'huge', 'low'),
+  viper_acr: makeDefaultTuning('slick', 'huge', 'sport'),
+  gt500: makeDefaultTuning('semislick', 'gt', 'sport'),
+  c8z: makeDefaultTuning('slick', 'gt', 'sport'),
+  amg_gt: makeDefaultTuning('slick', 'huge', 'sport'),
+  rs6: makeDefaultTuning('semislick', 'stock', 'sport'),
+  g63_4x4: makeDefaultTuning('rally', 'stock', 'offroad'),
+  niva_rally: makeDefaultTuning('rally', 'stock', 'offroad'),
+  trackhawk: makeDefaultTuning('semislick', 'stock', 'stock'),
 };
 
 export const PAINT_SWATCHES: { id: string; label: string; hex: string }[] = [
@@ -734,7 +1179,10 @@ export function getTunedCarMetrics(spec: CarSpec, tuning: CarTuning): TunedCarMe
     offroadDragMultiplier: offroadTireDrag * stanceOffroadDrag,
     suspensionTravelBonus,
     exhaustFlameScale,
-    aeroDrag: Math.max(0.24, spec.aeroDrag + spoilerDragDelta + stanceDragDelta),
+    aeroDrag:
+      spec.aeroDrag < 0.1
+        ? Math.max(0.01, spec.aeroDrag + spoilerDragDelta * 0.15 + stanceDragDelta * 0.2)
+        : Math.max(0.24, spec.aeroDrag + spoilerDragDelta + stanceDragDelta),
   };
 }
 
@@ -797,39 +1245,39 @@ export interface TrackDefinition {
 export const TRACKS: Record<TrackId, TrackDefinition> = {
   fh4: {
     id: 'fh4',
-    name: 'Forza Horizon 4 · ULTRA MEGA Świat',
-    subtitle: 'Edynburg · Londyn · Sandy Shores · Kanion · Dzbenin · Arequipa · Wulkan + Traffic',
-    lengthLabel: 'Otwarty Świat · 86 km dróg',
-    surfaceLabel: 'Ultra Free Roam · 7 Biomów · 6 Festiwali + Traffic',
+    name: 'Forza Horizon · ULTRA MEGA Świat',
+    subtitle: 'Moskwa · Tokio · Londyn · Los Angeles · Lublin · Edynburg · Góry · Arequipa · Dzbenin · Sandy Shores · Wulkan · Wielkie Jezioro',
+    lengthLabel: 'Otwarty Świat · 340+ km dróg',
+    surfaceLabel: 'Ultra Mega Free Roam · 12 Biomów · 12 Festiwali · Asfalt / Rajd / Przełaj',
     environment: 'horizon',
     isFreeRoam: true,
     roadHalfWidth: 8.0,
-    barrierDist: 5600,
+    barrierDist: 7200,
     controlPoints: [
       [0, 0, 0],
       [0, 0, -420],
       [-280, 0, -900],
-      [-860, 0, -1420],
-      [-420, 0, -2380],
-      [620, 0, -2780],
-      [1550, 0, -2350],
-      [1980, 0, -1720],
-      [2560, 0, -960],
-      [3180, 0, -120],
-      [3380, 0, 920],
-      [2860, 0, 1860],
-      [2250, 0, 1380],
-      [1650, 0, 2320],
-      [520, 0, 2860],
-      [-680, 0, 2680],
-      [-1760, 0, 2240],
-      [-2150, 0, 1080],
-      [-3180, 0, 1360],
-      [-3480, 0, 220],
-      [-2880, 0, -980],
-      [-1860, 0, -680],
-      [-1260, 0, 180],
-      [-440, 0, 320],
+      [-920, 0, -1550],
+      [-620, 0, -3280],
+      [580, 0, -4120],
+      [1980, 0, -3560],
+      [2920, 0, -2420],
+      [3920, 0, -1240],
+      [4680, 0, -80],
+      [4540, 0, 1340],
+      [3720, 0, 2680],
+      [2380, 0, 3180],
+      [1120, 0, 3860],
+      [-420, 0, 4050],
+      [-1960, 0, 3580],
+      [-3180, 0, 2520],
+      [-4180, 0, 1460],
+      [-4820, 0, 180],
+      [-4380, 0, -1480],
+      [-3520, 0, -2960],
+      [-2240, 0, -1280],
+      [-1460, 0, -180],
+      [-480, 0, 320],
       [12, 0, 240],
     ],
   },
@@ -1092,10 +1540,20 @@ export interface TelemetryData {
   speedTrapKmh: number;
   washFlash: boolean;
   nearbyFestival: { id: string; label: string; biome: string } | null;
+  dragStatus: 'idle' | 'staging' | 'running' | 'finished';
+  dragZeroToHundredMs: number | null;
+  dragQuarterMs: number | null;
+  dragHalfMs: number | null;
+  dragMileMs: number | null;
+  dragRunMs: number;
+  dragVmaxKmh: number;
+  discoveredEggsCount: number;
+  totalEggsCount: number;
+  newlyDiscoveredEgg: string | null;
 }
 
 export interface MinimapExtraPath {
-  kind: 'asphalt' | 'gravel';
+  kind: 'asphalt' | 'gravel' | 'crosscountry';
   points: { x: number; z: number }[];
 }
 
@@ -1108,6 +1566,14 @@ export interface MinimapFestivalPin {
   z: number;
 }
 
+export interface MinimapEasterEggPin {
+  id: string;
+  label: string;
+  hint: string;
+  x: number;
+  z: number;
+}
+
 export interface MinimapTrackData {
   trackId: TrackId;
   points: { x: number; z: number }[];
@@ -1116,12 +1582,21 @@ export interface MinimapTrackData {
   hubPos?: { x: number; z: number };
   edinburghPos?: { x: number; z: number };
   londonPos?: { x: number; z: number };
+  lublinPos?: { x: number; z: number };
+  losAngelesPos?: { x: number; z: number };
+  moscowPos?: { x: number; z: number };
+  tokyoPos?: { x: number; z: number };
+  lakePos?: { x: number; z: number; r: number };
   sandyShoresPos?: { x: number; z: number };
   dzbeninPos?: { x: number; z: number };
   arequipaPos?: { x: number; z: number };
   volcanoPos?: { x: number; z: number };
   canyonPos?: { x: number; z: number };
+  mountainsPos?: { x: number; z: number };
+  mountainCityPos?: { x: number; z: number };
+  dragZonePos?: { x: number; startZ: number; finishZ: number };
   festivals?: MinimapFestivalPin[];
+  easterEggs?: MinimapEasterEggPin[];
   parkingZones?: { x: number; z: number }[];
   testZonePos?: { x: number; z: number };
   ramps?: { x: number; z: number }[];

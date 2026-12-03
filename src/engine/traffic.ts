@@ -312,7 +312,7 @@ export function createHighwayTraffic(
 
   // Main track / FH4 grand loop traffic
   const mainCount = splines[0].nodes.length;
-  const MAIN_TRAFFIC_COUNT = isHorizon ? 64 : 18;
+  const MAIN_TRAFFIC_COUNT = isHorizon ? 88 : 18;
   for (let i = 0; i < MAIN_TRAFFIC_COUNT; i++) {
     const startIdx = Math.floor(28 + (i / MAIN_TRAFFIC_COUNT) * (mainCount - 36)) % mainCount;
     const direction: 1 | -1 = isHorizon ? (i % 2 === 0 ? 1 : -1) : 1;
@@ -334,14 +334,14 @@ export function createHighwayTraffic(
     spawnTrafficCar(0, startIdx, direction, laneOffset, kind, baseSpeed);
   }
 
-  // FH4 interior asphalt streets traffic (including Arequipa & Volcano summit loops)
+  // FH4 interior asphalt streets traffic (including Arequipa, Volcano spiral & expanded highways)
   if (isHorizon && splines.length > 1) {
-    const streetCounts = [5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 3, 4];
+    const streetCounts = [5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4];
     for (let sIdx = 1; sIdx < splines.length; sIdx++) {
       const nodes = splines[sIdx].nodes;
       const n = nodes.length;
       if (n < 12) continue;
-      const perStreet = streetCounts[sIdx - 1] ?? 3;
+      const perStreet = streetCounts[sIdx - 1] ?? 4;
       for (let k = 0; k < perStreet; k++) {
         let startIdx = Math.floor(6 + ((k + 0.5) / perStreet) * (n - 12));
         startIdx = Math.max(4, Math.min(n - 5, startIdx));

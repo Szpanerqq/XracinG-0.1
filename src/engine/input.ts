@@ -13,6 +13,8 @@ export type KeyAction =
   | 'hudToggle'
   | 'mapToggle'
   | 'festival'
+  | 'radioNext'
+  | 'radioTrack'
   | 'pause';
 
 export type GamepadButtonAction =
@@ -26,6 +28,8 @@ export type GamepadButtonAction =
   | 'hudToggle'
   | 'mapToggle'
   | 'festival'
+  | 'radioNext'
+  | 'radioTrack'
   | 'pause';
 
 export type AxisAction = 'steer' | 'throttle' | 'brake' | 'handbrake';
@@ -55,6 +59,8 @@ export interface ControlBindings {
   wheelDeadzone: number; // 0.00 - 0.15
   wheelGamma: number; // 0.6 - 2.0
   wheelSensitivity: number; // 0.6 - 1.5
+  mobileControls: boolean;
+  mobileSteerSensitivity: number; // 0.7 - 1.5
 }
 
 export interface DriverInput {
@@ -74,6 +80,13 @@ export interface ConnectedGamepadInfo {
 
 const STORAGE_KEY = 'xracing_controls_v1';
 
+export function detectTouchDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const hasTouch = (navigator.maxTouchPoints ?? 0) > 0;
+  return (coarse || hasTouch) && Math.min(window.innerWidth, window.innerHeight) <= 950;
+}
+
 export function cloneDefaultBindings(): ControlBindings {
   return {
     keys: {
@@ -91,6 +104,8 @@ export function cloneDefaultBindings(): ControlBindings {
       hudToggle: ['KeyH'],
       mapToggle: ['KeyM'],
       festival: ['KeyF'],
+      radioNext: ['KeyN'],
+      radioTrack: ['KeyK'],
       pause: ['Escape'],
     },
     axes: {
@@ -103,6 +118,8 @@ export function cloneDefaultBindings(): ControlBindings {
     wheelDeadzone: 0.02,
     wheelGamma: 1.0,
     wheelSensitivity: 1.0,
+    mobileControls: detectTouchDevice(),
+    mobileSteerSensitivity: 1.0,
   };
 }
 
@@ -128,6 +145,14 @@ export function loadControlBindings(): ControlBindings {
         typeof parsed.wheelSensitivity === 'number'
           ? parsed.wheelSensitivity
           : defaults.wheelSensitivity,
+      mobileControls:
+        typeof parsed.mobileControls === 'boolean'
+          ? parsed.mobileControls
+          : defaults.mobileControls,
+      mobileSteerSensitivity:
+        typeof parsed.mobileSteerSensitivity === 'number'
+          ? parsed.mobileSteerSensitivity
+          : defaults.mobileSteerSensitivity,
     };
   } catch {
     return defaults;

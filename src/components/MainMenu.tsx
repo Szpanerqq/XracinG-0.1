@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import type { ControlBindings } from '../engine/input';
 import {
+  RADIO_STATIONS,
+  type RadioSnapshot,
+  type RadioStationId,
+} from '../engine/radio';
+import {
   CARS,
   DEFAULT_CAR_SETUP,
   getTunedCarMetrics,
@@ -24,11 +29,16 @@ interface MainMenuProps {
   config: GameConfig;
   tuningByCar: Record<CarId, CarTuning>;
   bindings: ControlBindings;
+  radioState: RadioSnapshot;
   onChangeConfig: (next: GameConfig) => void;
   onSelectCar: (carId: CarId) => void;
   onChangeTuning: (patch: Partial<CarTuning>) => void;
   onResetTuning: () => void;
   onChangeBindings: (next: ControlBindings) => void;
+  onSelectRadioStation: (id: RadioStationId) => void;
+  onNextRadioTrack: () => void;
+  onToggleRadioMute: () => void;
+  onChangeRadioVolume: (vol: number) => void;
   onStart: () => void;
 }
 
@@ -36,11 +46,16 @@ export function MainMenu({
   config,
   tuningByCar,
   bindings,
+  radioState,
   onChangeConfig,
   onSelectCar,
   onChangeTuning,
   onResetTuning,
   onChangeBindings,
+  onSelectRadioStation,
+  onNextRadioTrack,
+  onToggleRadioMute,
+  onChangeRadioVolume,
   onStart,
 }: MainMenuProps) {
   const [activeTab, setActiveTab] = useState<MenuTab>('session');
@@ -56,19 +71,19 @@ export function MainMenu({
   };
 
   return (
-    <div className="fixed inset-0 z-20 flex flex-col justify-between px-6 py-6 md:px-12 md:py-8 bg-gradient-to-r from-[#090b10]/95 via-[#0b0e14]/78 to-transparent">
+    <div className="fixed inset-0 z-20 flex flex-col justify-between gap-3 px-3 py-3 sm:px-6 sm:py-5 md:px-12 md:py-8 bg-gradient-to-r from-[#090b10]/95 via-[#0b0e14]/78 to-transparent overflow-y-auto">
       {/* 3-Zone Top Bar */}
-      <header className="flex items-center justify-between gap-8 pb-4 border-b border-white/12">
+      <header className="flex flex-wrap items-center justify-between gap-3 md:gap-8 pb-3 md:pb-4 border-b border-white/12">
         {/* Zone 1: Brand wordmark */}
-        <div className="flex items-center gap-3.5 shrink-0">
-          <QuattroLogo size={42} />
-          <span className="font-display text-2xl md:text-3xl font-bold italic tracking-wider text-white whitespace-nowrap">
+        <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+          <QuattroLogo size={38} />
+          <span className="font-display text-xl sm:text-2xl md:text-3xl font-bold italic tracking-wider text-white whitespace-nowrap">
             XracinG<span className="text-[#e11d48]">+</span>
           </span>
         </div>
 
         {/* Zone 2: Clean text nav tabs */}
-        <nav className="flex items-center gap-6 md:gap-8 text-sm font-medium">
+        <nav className="order-3 md:order-2 w-full md:w-auto flex items-center gap-5 md:gap-8 text-xs sm:text-sm font-medium overflow-x-auto pb-0.5">
           <button
             type="button"
             onClick={() => setActiveTab('session')}
@@ -116,11 +131,11 @@ export function MainMenu({
         </nav>
 
         {/* Zone 3: Primary CTA */}
-        <div className="shrink-0">
+        <div className="order-2 md:order-3 shrink-0">
           <button
             type="button"
             onClick={onStart}
-            className="px-6 py-2.5 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white font-display font-bold text-sm tracking-wider uppercase transition-colors cursor-pointer whitespace-nowrap shadow-lg shadow-[#e11d48]/30"
+            className="px-4 py-2 sm:px-6 sm:py-2.5 rounded-md bg-[#e11d48] hover:bg-[#be123c] text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase transition-colors cursor-pointer whitespace-nowrap shadow-lg shadow-[#e11d48]/30"
           >
             Wyjedź na tor
           </button>
@@ -158,47 +173,52 @@ export function MainMenu({
                 onClick={() => setActiveTab('garage')}
                 className="px-4 py-2 rounded-md bg-white/10 hover:bg-[#e11d48] border border-white/18 hover:border-[#e11d48] text-white font-display font-bold text-xs tracking-wider uppercase transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                Garaż (17)
+                Garaż ({Object.keys(CARS).length})
               </button>
             </div>
 
             {/* Quick Featured Car Strip */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              {(['gt3rs', 'raptor', 'lfa', 'r34', 'dakar', 'monster', 'f40', 'supra'] as CarId[]).map(
-                (cid) => {
-                  const active = config.carId === cid;
-                  const shortName =
-                    cid === 'gt3rs'
-                      ? '911 GT3 RS'
-                      : cid === 'raptor'
-                        ? 'Raptor R'
-                        : cid === 'lfa'
-                          ? 'Lexus LFA'
-                          : cid === 'r34'
-                            ? 'Skyline R34'
-                            : cid === 'dakar'
-                              ? '911 Dakar'
-                              : cid === 'monster'
-                                ? 'Monster'
-                                : cid === 'f40'
-                                  ? 'Ferrari F40'
-                                  : 'Supra MK4';
-                  return (
-                    <button
-                      key={cid}
-                      type="button"
-                      onClick={() => onSelectCar(cid)}
-                      className={`px-2.5 py-1.5 rounded text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        active
-                          ? 'bg-[#e11d48] border-[#e11d48] text-white font-semibold'
-                          : 'bg-white/[0.04] border-white/10 text-gray-300 hover:bg-white/[0.08] hover:text-white'
-                      }`}
-                    >
-                      {shortName}
-                    </button>
-                  );
-                }
-              )}
+              {(
+                [
+                  ['chiron_ss', 'Chiron 300+'],
+                  ['jesko', 'Jesko Absolut'],
+                  ['svj', 'Aventador SVJ'],
+                  ['viper_acr', 'Viper ACR'],
+                  ['amg_gt', 'AMG GT Black'],
+                  ['c8z', 'Corvette Z06'],
+                  ['gt500', 'Shelby GT500'],
+                  ['rx7', 'Mazda RX-7'],
+                  ['nsx', 'Honda NSX-R'],
+                  ['evo9', 'Lancer Evo IX'],
+                  ['z350', '350Z Drift'],
+                  ['rs6', 'Audi RS6'],
+                  ['g63_4x4', 'G 63 4x4²'],
+                  ['niva_rally', 'Niva Dakar'],
+                  ['trackhawk', 'Trackhawk'],
+                  ['hyper2000', 'Hyperion 2000+'],
+                  ['gtr_drag', 'GT-R Drag'],
+                  ['gt3rs', '911 GT3 RS'],
+                  ['r34', 'Skyline R34'],
+                  ['supra', 'Supra MK4'],
+                ] as [CarId, string][]
+              ).map(([cid, shortName]) => {
+                const active = config.carId === cid;
+                return (
+                  <button
+                    key={cid}
+                    type="button"
+                    onClick={() => onSelectCar(cid)}
+                    className={`px-2.5 py-1.5 rounded text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[#e11d48] border-[#e11d48] text-white font-semibold'
+                        : 'bg-white/[0.04] border-white/10 text-gray-300 hover:bg-white/[0.08] hover:text-white'
+                    }`}
+                  >
+                    {shortName}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Technical Specs Grid */}
@@ -241,7 +261,7 @@ export function MainMenu({
               </div>
               {config.trackId === 'fh4' && (
                 <div className="px-3 py-2 rounded-md bg-white/[0.03] border border-fuchsia-500/30 text-[11px] text-gray-300">
-                  7 Biomów: Wulkan · Kanion · Arequipa · Londyn · Edynburg · Sandy Shores · Dzbenin · 6 Festiwali [F]
+                  12 Biomów: Moskwa · Tokio · Góry · Miasto w Górach · Lublin · Los Angeles · Wielkie Jezioro · Edynburg · Londyn · Sandy Shores · Dzbenin · Arequipa · Wulkan · Kanion · 12 Festiwali [F] · Drogi Asfaltowe, Rajdowe i Przełajowe · 10 Ukrytych Easter Eggów
                 </div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -375,33 +395,39 @@ export function MainMenu({
 
               <div className="flex items-center justify-between gap-4">
                 <span className="text-gray-300">
-                  {(currentMetrics.effectiveEngineType === 'tdi'
-                    ? 'Dźwięk 1.9 TDI Turbo'
-                    : currentMetrics.effectiveEngineType === 'sr20'
-                      ? 'Dźwięk 2.0 SR20DET'
-                      : currentMetrics.effectiveEngineType === 'ej20'
-                        ? 'Dźwięk 2.0 Boxer EJ20'
-                        : currentMetrics.effectiveEngineType === 'twin2'
-                          ? 'Dźwięk 0.7 Twin R2'
-                          : currentMetrics.effectiveEngineType === 'alfa4'
-                            ? 'Dźwięk 1.6 Twin-Cam'
-                            : currentMetrics.effectiveEngineType === 'v8tt'
-                              ? 'Dźwięk V8 Twin-Turbo'
-                              : currentMetrics.effectiveEngineType === 'v6f1'
-                                ? 'Dźwięk 1.6 V6 Hybrid F1'
-                                : currentMetrics.effectiveEngineType === 'v8sc'
-                                  ? 'Dźwięk V8 Muscle / SC'
-                                  : currentMetrics.effectiveEngineType === '2jz'
-                                    ? 'Dźwięk 3.0 2JZ-GTE Turbo'
-                                    : currentMetrics.effectiveEngineType === 's14'
-                                      ? 'Dźwięk 2.5 S14 DTM'
-                                      : currentMetrics.effectiveEngineType === 'rb26'
-                                        ? 'Dźwięk 2.6 RB26DETT R6'
-                                        : currentMetrics.effectiveEngineType === 'boxer6'
-                                          ? 'Dźwięk 3.0 Boxer-6 Dakar'
-                                          : currentMetrics.effectiveEngineType === 'v10'
-                                            ? 'Dźwięk 5.2L V10 Race'
-                                            : 'Dźwięk 5-cyl. Turbo') +
+                  {(currentMetrics.effectiveEngineType === 'jet'
+                    ? 'Dźwięk Turbiny Jet 2000+ km/h'
+                    : currentMetrics.effectiveEngineType === 'tdi'
+                      ? 'Dźwięk 1.9 TDI Turbo'
+                      : currentMetrics.effectiveEngineType === 'sr20'
+                        ? 'Dźwięk 2.0 SR20DET'
+                        : currentMetrics.effectiveEngineType === 'ej20'
+                          ? 'Dźwięk 2.0 Boxer EJ20'
+                          : currentMetrics.effectiveEngineType === 'twin2'
+                            ? 'Dźwięk 0.7 Twin R2'
+                            : currentMetrics.effectiveEngineType === 'alfa4'
+                              ? 'Dźwięk 1.6 Twin-Cam'
+                              : currentMetrics.effectiveEngineType === 'v8tt'
+                                ? 'Dźwięk V8 Twin-Turbo'
+                                : currentMetrics.effectiveEngineType === 'v6f1'
+                                  ? 'Dźwięk 1.6 V6 Hybrid F1'
+                                  : currentMetrics.effectiveEngineType === 'v8sc'
+                                    ? 'Dźwięk V8 Muscle / SC'
+                                    : currentMetrics.effectiveEngineType === '2jz'
+                                      ? 'Dźwięk 3.0 2JZ-GTE Turbo'
+                                      : currentMetrics.effectiveEngineType === 's14'
+                                        ? 'Dźwięk 2.5 S14 DTM'
+                                        : currentMetrics.effectiveEngineType === 'rb26'
+                                          ? 'Dźwięk 2.6 RB26DETT R6'
+                                          : currentMetrics.effectiveEngineType === 'boxer6'
+                                            ? 'Dźwięk 3.0 Boxer-6 Dakar'
+                                            : currentMetrics.effectiveEngineType === 'v12'
+                                              ? 'Dźwięk 6.5 V12 / W16'
+                                              : currentMetrics.effectiveEngineType === 'rotary'
+                                                ? 'Dźwięk 1.3 Wankel Rotary'
+                                                : currentMetrics.effectiveEngineType === 'v10'
+                                                  ? 'Dźwięk 5.2L V10 Race'
+                                                  : 'Dźwięk 5-cyl. Turbo') +
                     (config.tuning.forcedInduction === 'supercharger' ? ' (Kompresor)' : '')}
                 </span>
                 <div className="flex items-center gap-1 p-1 bg-[#161b24] border border-white/10 rounded-md">
@@ -426,6 +452,38 @@ export function MainMenu({
                     }`}
                   >
                     Wyciszony
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-gray-300">Tryb na telefonie (Dotyk)</span>
+                <div className="flex items-center gap-1 p-1 bg-[#161b24] border border-white/10 rounded-md">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeBindings({ ...bindings, mobileControls: false })
+                    }
+                    className={`px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                      !bindings.mobileControls
+                        ? 'bg-[#e11d48] text-white'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    Wyłączony
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeBindings({ ...bindings, mobileControls: true })
+                    }
+                    className={`px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                      bindings.mobileControls
+                        ? 'bg-[#e11d48] text-white'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    Włączony
                   </button>
                 </div>
               </div>
@@ -584,15 +642,116 @@ export function MainMenu({
         )}
       </main>
 
+      {/* Persistent Horizon Radio Bar (stays tuned across Menu & Driving) */}
+      <div className="w-full max-w-[660px] mb-2 bg-[#0e1219]/94 border border-white/12 rounded-lg px-4 py-2.5 shadow-xl space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className="w-1.5 h-8 rounded-full shrink-0"
+              style={{ backgroundColor: radioState.accentColor }}
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 whitespace-nowrap">
+                  Radio · {radioState.stationName}
+                </span>
+                {radioState.stationId !== 'off' && (
+                  <span className="text-[10px] text-gray-500 font-telemetry whitespace-nowrap">
+                    {radioState.trackIndex + 1}/{radioState.trackCount}
+                    {radioState.buffering ? ' · Ładowanie...' : ''}
+                  </span>
+                )}
+              </div>
+              <div className="text-xs font-semibold text-white truncate">
+                {radioState.stationId === 'off'
+                  ? 'Muzyka wyłączona — wybierz stację'
+                  : `${radioState.trackArtist} — ${radioState.trackTitle}`}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {radioState.stationId !== 'off' && (
+              <button
+                type="button"
+                onClick={onNextRadioTrack}
+                className="px-2.5 py-1 rounded bg-white/8 hover:bg-white/16 border border-white/15 text-[11px] font-medium text-white cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Następny utwór
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onToggleRadioMute}
+              className={`px-2.5 py-1 rounded border text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0 ${
+                radioState.muted || radioState.stationId === 'off'
+                  ? 'bg-white/5 border-white/15 text-gray-400'
+                  : !radioState.unlocked
+                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                    : 'bg-[#e11d48]/20 border-[#e11d48]/60 text-white'
+              }`}
+            >
+              {radioState.muted
+                ? 'Wyciszone'
+                : !radioState.unlocked && radioState.stationId !== 'off'
+                  ? 'Włącz dźwięk'
+                  : 'Muzyka ON'}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={radioState.volume}
+              onChange={(e) => onChangeRadioVolume(parseFloat(e.target.value))}
+              aria-label="Głośność radia"
+              className="w-16 xr-slider cursor-pointer"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {RADIO_STATIONS.map((st) => {
+            const active = radioState.stationId === st.id;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => onSelectRadioStation(st.id)}
+                className={`px-2.5 py-1 rounded text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-white/14 text-white border-white/40 font-semibold'
+                    : 'bg-white/[0.03] border-white/10 text-gray-400 hover:text-white hover:bg-white/[0.08]'
+                }`}
+                style={active ? { borderColor: st.accentColor } : undefined}
+              >
+                {st.shortName}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => onSelectRadioStation('off')}
+            className={`px-2.5 py-1 rounded text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              radioState.stationId === 'off'
+                ? 'bg-[#e11d48]/25 border-[#e11d48] text-white font-semibold'
+                : 'bg-white/[0.03] border-white/10 text-gray-400 hover:text-white hover:bg-white/[0.08]'
+            }`}
+          >
+            Wyłącz radio
+          </button>
+        </div>
+      </div>
+
       {/* Footer */}
-      <footer className="flex items-center justify-between pt-4 border-t border-white/12 text-xs text-gray-400">
+      <footer className="flex items-center justify-between pt-3 border-t border-white/12 text-xs text-gray-400">
         <div>
           <span className="text-gray-200 font-medium">{currentTrack.name}</span>
           <span className="mx-2" aria-hidden="true">·</span>
           <span>{currentTrack.subtitle}</span>
         </div>
         <div className="hidden sm:block text-gray-400">
-          Kierownica: A / D · Gaz: W · Ręczny Drift: Spacja · Mapa: M · Festiwal: F · Kamera: C
+          Kierownica: A / D · Ręczny: Spacja · Stacja: N · Utwór: K · Mapa: M · Festiwal: F
         </div>
       </footer>
     </div>

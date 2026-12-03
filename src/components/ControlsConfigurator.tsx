@@ -57,6 +57,8 @@ const KEY_LABELS: { action: KeyAction; label: string }[] = [
   { action: 'hudToggle', label: 'Ukryj / Pokaż HUD' },
   { action: 'mapToggle', label: 'Mapa świata (M)' },
   { action: 'festival', label: 'Garaż Festiwalu (F)' },
+  { action: 'radioNext', label: 'Następna stacja radiowa (N)' },
+  { action: 'radioTrack', label: 'Następny utwór w radiu (K)' },
 ];
 
 function formatAxisBinding(binding: AxisBinding | null): string {
@@ -286,6 +288,69 @@ export function ControlsConfigurator({
             Resetuj
           </button>
         </div>
+      </div>
+
+      {/* Mobile Touch Controls Mode Toggle */}
+      <div className="px-3.5 py-3 rounded-md bg-white/[0.04] border border-white/12 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-white">
+              Tryb grania na telefonie (Sterowanie dotykowe)
+            </div>
+            <div className="text-[11px] text-gray-400 mt-0.5">
+              Wyświetla ekranową kierownicę po lewej oraz pedały gazu, hamulca i ręczny po prawej
+            </div>
+          </div>
+          <div className="flex items-center gap-1 p-1 bg-[#161b24] border border-white/10 rounded-md shrink-0">
+            <button
+              type="button"
+              onClick={() => onChangeBindings({ ...bindings, mobileControls: false })}
+              className={`px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                !bindings.mobileControls
+                  ? 'bg-[#e11d48] text-white'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              Wyłączony
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeBindings({ ...bindings, mobileControls: true })}
+              className={`px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                bindings.mobileControls
+                  ? 'bg-[#e11d48] text-white'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              Włączony
+            </button>
+          </div>
+        </div>
+
+        {bindings.mobileControls && (
+          <label className="block space-y-1 pt-2 border-t border-white/10">
+            <div className="flex justify-between text-[11px]">
+              <span className="text-gray-300">Czułość kierownicy dotykowej</span>
+              <span className="font-telemetry text-[#f5c400]">
+                {bindings.mobileSteerSensitivity.toFixed(1)}x
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.7}
+              max={1.5}
+              step={0.1}
+              value={bindings.mobileSteerSensitivity}
+              onChange={(e) =>
+                onChangeBindings({
+                  ...bindings,
+                  mobileSteerSensitivity: parseFloat(e.target.value),
+                })
+              }
+              className="w-full xr-slider"
+            />
+          </label>
+        )}
       </div>
 
       {/* Connected Hardware Status */}
