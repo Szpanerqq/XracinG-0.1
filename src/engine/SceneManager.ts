@@ -60,6 +60,8 @@ function createSkyDome(): {
     starStrength: { value: number };
     sunGlow: { value: number };
     sunDir: { value: THREE.Vector3 };
+    uTime: { value: number };
+    cloudStrength: { value: number };
   };
   dispose: () => void;
 } {
@@ -70,6 +72,8 @@ function createSkyDome(): {
     starStrength: { value: 0.0 },
     sunGlow: { value: 0.25 },
     sunDir: { value: new THREE.Vector3(0.45, 0.35, -0.82).normalize() },
+    uTime: { value: 0.0 },
+    cloudStrength: { value: 1.0 },
   };
   const geo = new THREE.SphereGeometry(15500, 28, 18);
   const mat = new THREE.ShaderMaterial({
@@ -91,12 +95,42 @@ function createSkyDome(): {
       uniform float starStrength;
       uniform float sunGlow;
       uniform vec3 sunDir;
+      uniform float uTime;
+      uniform float cloudStrength;
       varying vec3 vLocalPos;
 
       float hash31(vec3 p) {
         p = fract(p * 0.1031);
         p += dot(p, p.yzx + 33.33);
         return fract((p.x + p.y) * p.z);
+      }
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float amp = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += amp * vnoise(p);
+          p = p * 2.07 + vec2(13.7, 7.3);
+          amp *= 0.5;
+        }
+        return v;
       }
 
       void main() {
@@ -109,6 +143,16 @@ function createSkyDome(): {
         float sunDot = max(dot(dir, sunDir), 0.0);
         col += vec3(1.0, 0.65, 0.35) * pow(sunDot, 22.0) * sunGlow;
         col += vec3(1.0, 0.92, 0.78) * smoothstep(0.9985, 0.9997, sunDot) * sunGlow * 2.2;
+
+        if (h > 0.025 && cloudStrength > 0.01) {
+          vec2 uv = dir.xz / (h + 0.14) * 1.45 + vec2(uTime * 0.0085, uTime * 0.0032);
+          float n = fbm(uv);
+          float cloudMask = smoothstep(0.49, 0.78, n) * smoothstep(0.025, 0.18, h) * (1.0 - smoothstep(0.75, 0.98, h));
+          vec3 cloudBright = mix(horizonColor, vec3(1.0, 0.98, 0.95), 0.72) + vec3(0.28, 0.16, 0.08) * sunGlow;
+          vec3 cloudShadow = mix(topColor * 0.65, horizonColor * 0.85, 0.5);
+          vec3 cloudCol = mix(cloudShadow, cloudBright, clamp(0.45 + 0.55 * n + 0.25 * pow(sunDot, 4.0), 0.0, 1.0));
+          col = mix(col, cloudCol, cloudMask * 0.68 * cloudStrength);
+        }
 
         if (starStrength > 0.01 && h > 0.06) {
           vec3 grid = floor(dir * 260.0);
@@ -166,6 +210,7 @@ export class SceneManager {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
+  private composerTarget: THREE.WebGLRenderTarget | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
@@ -323,13 +368,14 @@ export class SceneManager {
     this.sunLight.shadow.mapSize.height = 2048;
     this.sunLight.shadow.camera.near = 20;
     this.sunLight.shadow.camera.far = 480;
-    const d = 140;
+    const d = 105;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.bias = -0.0005;
     this.sunLight.shadow.normalBias = 0.02;
+    this.sunLight.shadow.radius = 2.4;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -384,7 +430,11 @@ export class SceneManager {
     this.scene.add(this.dustMesh);
 
     if (!this.isSoftwareGl) {
-      this.composer = new EffectComposer(this.renderer);
+      this.composerTarget = new THREE.WebGLRenderTarget(w, h, {
+        samples: 4,
+        type: THREE.HalfFloatType,
+      });
+      this.composer = new EffectComposer(this.renderer, this.composerTarget);
       this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       this.composer.setSize(w, h);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -494,6 +544,21 @@ export class SceneManager {
       alfa: 'm3e30',
       senna: 'svj',
       f1: 'jesko',
+      audi_r8_v10: 'gt3rs',
+      mclaren_765lt: 'svj',
+      ferrari_812: 'amg_gt',
+      pagani_zonda: 'senna',
+      porsche_918: 'chiron_ss',
+      nissan_s13: 'silvia',
+      honda_s2000: 'mazda_miata',
+      mazda_miata: 'honda_s2000',
+      toyota_ae86: 'nissan_s13',
+      bmw_m4_gt: 'c8z',
+      mustang_gtd: 'gt3rs',
+      charger_hellcat: 'gt500',
+      focus_rs_rx: 'evo9',
+      defender_dakar: 'g63_4x4',
+      urus_performante: 'trackhawk',
     };
     return rivals[playerCarId] ?? 'silvia';
   }
@@ -552,19 +617,20 @@ export class SceneManager {
       this.skyDome.uniforms.bottomColor.value.setHex(0x263240);
       this.skyDome.uniforms.starStrength.value = 0.0;
       this.skyDome.uniforms.sunGlow.value = 0.35;
+      this.skyDome.uniforms.cloudStrength.value = 0.95;
       this.skyDome.uniforms.sunDir.value.set(0.45, 0.55, -0.7).normalize();
 
       this.hemiLight.color.setHex(0xe2f2ff);
       this.hemiLight.groundColor.setHex(
         isHighway ? 0x1e2530 : isRally ? 0x5c4a34 : isHorizon ? 0x3e4f2f : 0x3b4d32
       );
-      this.hemiLight.intensity = 0.72;
+      this.hemiLight.intensity = 0.76;
       this.sunLight.color.setHex(0xfff5e0);
-      this.sunLight.intensity = 1.25;
+      this.sunLight.intensity = 1.32;
       this.rimLight.color.setHex(0xbfe0ff);
-      this.rimLight.intensity = 0.22;
-      this.scene.environmentIntensity = 0.36;
-      this.renderer.toneMappingExposure = 0.96;
+      this.rimLight.intensity = 0.28;
+      this.scene.environmentIntensity = 0.58;
+      this.renderer.toneMappingExposure = 0.98;
       if (this.bloomPass) {
         this.bloomPass.strength = 0.14;
         this.bloomPass.threshold = 1.32;
@@ -580,17 +646,18 @@ export class SceneManager {
       this.skyDome.uniforms.bottomColor.value.setHex(0x1f1924);
       this.skyDome.uniforms.starStrength.value = 0.25;
       this.skyDome.uniforms.sunGlow.value = 0.85;
+      this.skyDome.uniforms.cloudStrength.value = 0.85;
       this.skyDome.uniforms.sunDir.value.set(-0.55, 0.14, -0.82).normalize();
 
       this.hemiLight.color.setHex(0xffb58a);
       this.hemiLight.groundColor.setHex(0x2d2428);
-      this.hemiLight.intensity = 0.62;
+      this.hemiLight.intensity = 0.64;
       this.sunLight.color.setHex(0xff9248);
-      this.sunLight.intensity = 1.28;
+      this.sunLight.intensity = 1.32;
       this.rimLight.color.setHex(0x818cf8);
-      this.rimLight.intensity = 0.24;
-      this.scene.environmentIntensity = 0.24;
-      this.renderer.toneMappingExposure = 0.98;
+      this.rimLight.intensity = 0.26;
+      this.scene.environmentIntensity = 0.4;
+      this.renderer.toneMappingExposure = 0.99;
       if (this.bloomPass) {
         this.bloomPass.strength = 0.22;
         this.bloomPass.threshold = 1.24;
@@ -609,17 +676,18 @@ export class SceneManager {
       this.skyDome.uniforms.bottomColor.value.setHex(0x05070c);
       this.skyDome.uniforms.starStrength.value = 0.95;
       this.skyDome.uniforms.sunGlow.value = 0.08;
+      this.skyDome.uniforms.cloudStrength.value = 0.25;
       this.skyDome.uniforms.sunDir.value.set(0.3, 0.42, -0.85).normalize();
 
       this.hemiLight.color.setHex(0x2c426b);
       this.hemiLight.groundColor.setHex(0x0d1016);
       this.hemiLight.intensity = isHighway || isHorizon ? 0.5 : 0.36;
       this.sunLight.color.setHex(0x7c97cc);
-      this.sunLight.intensity = 0.34;
+      this.sunLight.intensity = 0.38;
       this.rimLight.color.setHex(isHighway || isHorizon ? 0xf59e0b : 0x60a5fa);
-      this.rimLight.intensity = isHighway || isHorizon ? 0.2 : 0.15;
-      this.scene.environmentIntensity = 0.14;
-      this.renderer.toneMappingExposure = 1.0;
+      this.rimLight.intensity = isHighway || isHorizon ? 0.22 : 0.16;
+      this.scene.environmentIntensity = 0.22;
+      this.renderer.toneMappingExposure = 1.02;
       if (this.bloomPass) {
         this.bloomPass.strength = 0.28;
         this.bloomPass.threshold = 1.18;
@@ -824,17 +892,23 @@ export class SceneManager {
     const isBaja = this.config.trackId === 'baja';
     const isHorizon = TRACKS[this.config.trackId].environment === 'horizon';
     const frBiome = isHorizon ? freeRoamBiomeAt(car.pos.x, car.pos.z) : 'highlands';
-    const sandHex = isBaja || frBiome === 'desert'
-      ? 0xe2b973
-      : frBiome === 'canyon'
-        ? 0xb85b34
-        : frBiome === 'volcano'
-          ? 0x44403c
-          : isRally
-            ? 0xcba66e
-            : frBiome === 'jungle'
-              ? 0x4d3b27
-              : 0xa38760;
+    const isWet =
+      car.surfaceLabel.includes('Jezioro') || car.surfaceLabel.includes('Morze');
+    const sandHex = isWet
+      ? 0xbae6fd
+      : frBiome === 'beach'
+        ? 0xf3d78e
+        : isBaja || frBiome === 'desert'
+          ? 0xe2b973
+          : frBiome === 'canyon'
+            ? 0xb85b34
+            : frBiome === 'volcano'
+              ? 0x44403c
+              : isRally
+                ? 0xcba66e
+                : frBiome === 'jungle'
+                  ? 0x4d3b27
+                  : 0xa38760;
 
     if (this.inGame && !this.paused && !car.airborne) {
       _forward.set(-Math.sin(car.heading), 0, -Math.cos(car.heading));
@@ -1599,6 +1673,7 @@ export class SceneManager {
       );
     }
 
+    this.skyDome.uniforms.uTime.value = now * 0.001;
     this.updateCamera(dt, now);
     if (this.composer && !this.isSoftwareGl) {
       this.composer.render();
@@ -1707,6 +1782,7 @@ export class SceneManager {
     this.dustMesh.geometry.dispose();
     (this.dustMesh.material as THREE.Material).dispose();
     this.composer?.dispose();
+    this.composerTarget?.dispose();
     this.envRT.dispose();
     this.audio.dispose();
     this.renderer.dispose();

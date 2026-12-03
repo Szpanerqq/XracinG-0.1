@@ -156,6 +156,17 @@ export function WorldMapModal({
         z: trackData.tokyoPos.z,
       });
     }
+    if (trackData.gdanskPos) {
+      list.push({
+        id: 'poi_gdansk',
+        label: 'Gdańsk · Bałtyk',
+        category: 'Stare Miasto · Plaża · Molo · Stocznia',
+        badge: 'GD',
+        color: '#0ea5e9',
+        x: trackData.gdanskPos.x,
+        z: trackData.gdanskPos.z,
+      });
+    }
     if (trackData.lublinPos) {
       list.push({
         id: 'poi_lublin',
@@ -547,6 +558,9 @@ export function WorldMapModal({
     }
     if (trackData.tokyoPos) {
       drawMarkerWithLabel(trackData.tokyoPos.x, trackData.tokyoPos.z, '#ec4899', 'TK', 'Tokio');
+    }
+    if (trackData.gdanskPos) {
+      drawMarkerWithLabel(trackData.gdanskPos.x, trackData.gdanskPos.z, '#0ea5e9', 'GD', 'Gdańsk · Bałtyk');
     }
     if (trackData.dragZonePos) {
       drawMarkerWithLabel(

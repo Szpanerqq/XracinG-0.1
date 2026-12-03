@@ -527,6 +527,8 @@ export function stepPlayerPhysics(
   const onHorizonLondon = isFreeRoam && frSurface === 'london';
   const onHorizonMoscow = isFreeRoam && frSurface === 'moscow';
   const onHorizonTokyo = isFreeRoam && frSurface === 'tokyo';
+  const onHorizonGdansk = isFreeRoam && frSurface === 'gdansk';
+  const onHorizonBeach = isFreeRoam && frSurface === 'beach';
   const onHorizonLublin = isFreeRoam && frSurface === 'lublin';
   const onHorizonLosAngeles = isFreeRoam && frSurface === 'los_angeles';
   const onHorizonLake = isFreeRoam && frSurface === 'lake';
@@ -559,6 +561,7 @@ export function stepPlayerPhysics(
         onHorizonLondon ||
         onHorizonMoscow ||
         onHorizonTokyo ||
+        onHorizonGdansk ||
         onHorizonLublin ||
         onHorizonLosAngeles ||
         onHorizonSandyShores ||
@@ -575,7 +578,7 @@ export function stepPlayerPhysics(
     distFromCenter <= roadHalfWidth + 1.15;
   car.onAsphalt = isRally
     ? false
-    : isFreeRoam && (onHorizonGravel || onHorizonCrossCountry || onHorizonCanyon)
+    : isFreeRoam && (onHorizonGravel || onHorizonCrossCountry || onHorizonCanyon || onHorizonBeach)
       ? false
       : onMainTrack || onCurb || onHorizonVolcano;
   const inLochWater = isFreeRoam && (frSurface === 'water' || onHorizonLake);
@@ -585,7 +588,9 @@ export function stepPlayerPhysics(
       ? inLochWater
         ? onHorizonLake
           ? 'Wielkie Jezioro Horizon'
-          : 'Brzeg Jeziora'
+          : car.pos.z < -3900
+            ? 'Morze Bałtyckie'
+            : 'Brzeg Jeziora'
         : onHorizonRamp
           ? 'Rampa Stunt'
           : onHorizonDragStrip
@@ -596,45 +601,51 @@ export function stepPlayerPhysics(
                 ? 'Parking'
                 : onHorizonFestival
                   ? 'Festiwal Horizon'
-                  : onHorizonLondon
-                    ? 'Londyn · Asfalt'
-                    : onHorizonMoscow
-                      ? 'Moskwa · Plac Czerwony / Prospekt'
-                      : onHorizonTokyo
-                        ? 'Tokio · Shibuya / Shuto'
-                        : onHorizonLublin
-                          ? 'Lublin · Stare Miasto'
-                          : onHorizonLosAngeles
-                            ? 'Los Angeles · Bulwar'
-                            : onHorizonEdinburgh
-                              ? 'Edynburg (Bruk)'
-                              : onHorizonSandyShores
-                                ? 'Sandy Shores'
-                                : onHorizonDzbenin
-                                  ? 'Dzbenin · Wioska'
-                                  : onHorizonArequipa
-                                    ? 'Arequipa · Białe Miasto'
-                                    : onHorizonMountainCity
-                                      ? 'Miasto w Górach · Asfalt'
-                                      : onHorizonVolcano
-                                        ? 'Wulkan · Kaldera'
-                                        : onHorizonCanyon
-                                          ? 'Kanion · Czerwone Skały'
-                                          : onHorizonHub
-                                            ? 'Horizon Festival'
-                                            : onHorizonCrossCountry
-                                              ? 'Droga Przełajowa (Szuter/Błoto)'
-                                              : onHorizonGravel
-                                                ? 'Droga Rajdowa (Szuter)'
-                                                : onMainTrack
-                                                  ? 'Asfalt (Horizon)'
-                                                  : onHorizonMountains
-                                                    ? 'Góry · Alpejskie Szczyty'
-                                                    : onHorizonDesert
-                                                      ? 'Pustynia · Piasek / Wydmy'
-                                                      : onHorizonJungle
-                                                        ? 'Dżungla · Tropiki'
-                                                        : 'Wrzosowisko / Teren'
+                  : onHorizonGdansk
+                    ? car.pos.z < -4035
+                      ? 'Molo w Gdańsku'
+                      : 'Gdańsk · Stare Miasto'
+                    : onHorizonBeach
+                      ? 'Plaża · Bałtyk'
+                      : onHorizonLondon
+                        ? 'Londyn · Asfalt'
+                        : onHorizonMoscow
+                          ? 'Moskwa · Plac Czerwony / Prospekt'
+                          : onHorizonTokyo
+                            ? 'Tokio · Shibuya / Shuto'
+                            : onHorizonLublin
+                              ? 'Lublin · Stare Miasto'
+                              : onHorizonLosAngeles
+                                ? 'Los Angeles · Bulwar'
+                                : onHorizonEdinburgh
+                                  ? 'Edynburg (Bruk)'
+                                  : onHorizonSandyShores
+                                    ? 'Sandy Shores'
+                                    : onHorizonDzbenin
+                                      ? 'Dzbenin · Wioska'
+                                      : onHorizonArequipa
+                                        ? 'Arequipa · Białe Miasto'
+                                        : onHorizonMountainCity
+                                          ? 'Miasto w Górach · Asfalt'
+                                          : onHorizonVolcano
+                                            ? 'Wulkan · Kaldera'
+                                            : onHorizonCanyon
+                                              ? 'Kanion · Czerwone Skały'
+                                              : onHorizonHub
+                                                ? 'Horizon Festival'
+                                                : onHorizonCrossCountry
+                                                  ? 'Droga Przełajowa (Szuter/Błoto)'
+                                                  : onHorizonGravel
+                                                    ? 'Droga Rajdowa (Szuter)'
+                                                    : onMainTrack
+                                                      ? 'Asfalt (Horizon)'
+                                                      : onHorizonMountains
+                                                        ? 'Góry · Alpejskie Szczyty'
+                                                        : onHorizonDesert
+                                                          ? 'Pustynia · Piasek / Wydmy'
+                                                          : onHorizonJungle
+                                                            ? 'Dżungla · Tropiki'
+                                                            : 'Wrzosowisko / Teren'
       : isHighway
         ? 'Autostrada'
         : isRally

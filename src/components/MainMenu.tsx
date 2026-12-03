@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ControlBindings } from '../engine/input';
 import {
   RADIO_STATIONS,
@@ -6,6 +6,8 @@ import {
   type RadioStationId,
 } from '../engine/radio';
 import {
+  CAR_BRAND_ORDER,
+  CAR_META_BY_ID,
   CARS,
   DEFAULT_CAR_SETUP,
   getTunedCarMetrics,
@@ -59,6 +61,18 @@ export function MainMenu({
   onStart,
 }: MainMenuProps) {
   const [activeTab, setActiveTab] = useState<MenuTab>('session');
+  const [selectedBrand, setSelectedBrand] = useState<string>(
+    () => CAR_META_BY_ID[config.carId].brand
+  );
+
+  useEffect(() => {
+    setSelectedBrand(CAR_META_BY_ID[config.carId].brand);
+  }, [config.carId]);
+
+  const brandModels = (Object.keys(CAR_META_BY_ID) as CarId[]).filter(
+    (cid) => CAR_META_BY_ID[cid].brand === selectedBrand
+  );
+
   const currentTrack = TRACKS[config.trackId];
   const currentCar = CARS[config.carId];
   const currentMetrics = getTunedCarMetrics(currentCar, config.tuning);
@@ -177,48 +191,75 @@ export function MainMenu({
               </button>
             </div>
 
-            {/* Quick Featured Car Strip */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              {(
-                [
-                  ['chiron_ss', 'Chiron 300+'],
-                  ['jesko', 'Jesko Absolut'],
-                  ['svj', 'Aventador SVJ'],
-                  ['viper_acr', 'Viper ACR'],
-                  ['amg_gt', 'AMG GT Black'],
-                  ['c8z', 'Corvette Z06'],
-                  ['gt500', 'Shelby GT500'],
-                  ['rx7', 'Mazda RX-7'],
-                  ['nsx', 'Honda NSX-R'],
-                  ['evo9', 'Lancer Evo IX'],
-                  ['z350', '350Z Drift'],
-                  ['rs6', 'Audi RS6'],
-                  ['g63_4x4', 'G 63 4x4²'],
-                  ['niva_rally', 'Niva Dakar'],
-                  ['trackhawk', 'Trackhawk'],
-                  ['hyper2000', 'Hyperion 2000+'],
-                  ['gtr_drag', 'GT-R Drag'],
-                  ['gt3rs', '911 GT3 RS'],
-                  ['r34', 'Skyline R34'],
-                  ['supra', 'Supra MK4'],
-                ] as [CarId, string][]
-              ).map(([cid, shortName]) => {
-                const active = config.carId === cid;
-                return (
-                  <button
-                    key={cid}
-                    type="button"
-                    onClick={() => onSelectCar(cid)}
-                    className={`px-2.5 py-1.5 rounded text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-[#e11d48] border-[#e11d48] text-white font-semibold'
-                        : 'bg-white/[0.04] border-white/10 text-gray-300 hover:bg-white/[0.08] hover:text-white'
-                    }`}
-                  >
-                    {shortName}
-                  </button>
-                );
-              })}
+            {/* 2-Step Brand -> Model Car Selector */}
+            <div className="space-y-2 bg-white/[0.025] border border-white/10 rounded-md p-2.5">
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-gray-400 px-0.5">
+                <span>1. Marka samochodu</span>
+                <span className="text-gray-300 font-semibold">{selectedBrand}</span>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {CAR_BRAND_ORDER.map((brand) => {
+                  const count = (Object.keys(CAR_META_BY_ID) as CarId[]).filter(
+                    (cid) => CAR_META_BY_ID[cid].brand === brand
+                  ).length;
+                  const active = selectedBrand === brand;
+                  return (
+                    <button
+                      key={brand}
+                      type="button"
+                      onClick={() => {
+                        setSelectedBrand(brand);
+                        if (CAR_META_BY_ID[config.carId].brand !== brand) {
+                          const firstCar = (Object.keys(CAR_META_BY_ID) as CarId[]).find(
+                            (cid) => CAR_META_BY_ID[cid].brand === brand
+                          );
+                          if (firstCar) onSelectCar(firstCar);
+                        }
+                      }}
+                      className={`px-2.5 py-1.5 rounded text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-[#e11d48] border-[#e11d48] text-white font-semibold'
+                          : 'bg-white/[0.04] border-white/10 text-gray-300 hover:bg-white/[0.08] hover:text-white'
+                      }`}
+                    >
+                      {brand}
+                      {count > 1 ? ` (${count})` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-gray-400 px-0.5 pt-1 border-t border-white/8">
+                <span>2. Model · {selectedBrand}</span>
+                <span className="text-gray-500">
+                  {brandModels.length} {brandModels.length === 1 ? 'model' : 'modele'}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {brandModels.map((cid) => {
+                  const car = CARS[cid];
+                  const meta = CAR_META_BY_ID[cid];
+                  const m = getTunedCarMetrics(car, tuningByCar[cid]);
+                  const active = config.carId === cid;
+                  return (
+                    <button
+                      key={cid}
+                      type="button"
+                      onClick={() => onSelectCar(cid)}
+                      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded border text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#e11d48]/22 border-[#e11d48] text-white'
+                          : 'bg-white/[0.03] border-white/10 text-gray-200 hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      <span className="text-xs font-semibold truncate">{meta.model}</span>
+                      <span className="text-[11px] font-telemetry text-[#f5c400] whitespace-nowrap shrink-0">
+                        {m.powerHp} KM · {car.drivetrain.toUpperCase()}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Technical Specs Grid */}

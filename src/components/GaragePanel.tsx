@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  CAR_BRAND_ORDER,
+  CAR_META_BY_ID,
   CARS,
   getTunedCarMetrics,
   PAINT_SWATCHES,
   RIM_SWATCHES,
+  type CarCategoryId,
   type CarId,
   type CarTuning,
   type EngineStage,
@@ -28,45 +31,15 @@ interface GaragePanelProps {
 }
 
 type GarageSubTab = 'visual' | 'performance';
-type CarCategoryFilter = 'all' | 'hyper' | 'jdm' | 'street' | 'offroad';
+type CarCategoryFilter = 'all' | CarCategoryId;
 
-const GARAGE_CARS: { id: CarId; category: Exclude<CarCategoryFilter, 'all'> }[] = [
-  { id: 'chiron_ss', category: 'hyper' },
-  { id: 'jesko', category: 'hyper' },
-  { id: 'svj', category: 'hyper' },
-  { id: 'hyper2000', category: 'hyper' },
-  { id: 'viper_acr', category: 'hyper' },
-  { id: 'amg_gt', category: 'hyper' },
-  { id: 'c8z', category: 'hyper' },
-  { id: 'gt3rs', category: 'hyper' },
-  { id: 'senna', category: 'hyper' },
-  { id: 'f1', category: 'hyper' },
-  { id: 'f40', category: 'hyper' },
-  { id: 'gtr_drag', category: 'hyper' },
-  { id: 'charger_drag', category: 'hyper' },
-  { id: 'rx7', category: 'jdm' },
-  { id: 'nsx', category: 'jdm' },
-  { id: 'z350', category: 'jdm' },
-  { id: 'lfa', category: 'jdm' },
-  { id: 'r34', category: 'jdm' },
-  { id: 'supra', category: 'jdm' },
-  { id: 'silvia', category: 'jdm' },
-  { id: 'gt500', category: 'street' },
-  { id: 'rs6', category: 'street' },
-  { id: 'trackhawk', category: 'street' },
-  { id: 'm3e30', category: 'street' },
-  { id: 'alfa', category: 'street' },
-  { id: 'passat', category: 'street' },
-  { id: 'abarth', category: 'street' },
-  { id: 'g63_4x4', category: 'offroad' },
-  { id: 'niva_rally', category: 'offroad' },
-  { id: 'evo9', category: 'offroad' },
-  { id: 'raptor', category: 'offroad' },
-  { id: 'dakar', category: 'offroad' },
-  { id: 'monster', category: 'offroad' },
-  { id: 'subaru', category: 'offroad' },
-  { id: 'quattro', category: 'offroad' },
-];
+const GARAGE_CARS: { id: CarId; brand: string; category: CarCategoryId }[] = (
+  Object.keys(CAR_META_BY_ID) as CarId[]
+).map((id) => ({
+  id,
+  brand: CAR_META_BY_ID[id].brand,
+  category: CAR_META_BY_ID[id].category,
+}));
 
 export function GaragePanel({
   carId,
@@ -79,13 +52,24 @@ export function GaragePanel({
 }: GaragePanelProps) {
   const [subTab, setSubTab] = useState<GarageSubTab>('visual');
   const [category, setCategory] = useState<CarCategoryFilter>('all');
+  const [brandFilter, setBrandFilter] = useState<string>('all');
+
+  useEffect(() => {
+    setBrandFilter((prev) =>
+      prev !== 'all' && CAR_META_BY_ID[carId].brand !== prev
+        ? CAR_META_BY_ID[carId].brand
+        : prev
+    );
+  }, [carId]);
+
   const currentCar = CARS[carId];
   const tuning = tuningByCar[carId];
   const metrics = getTunedCarMetrics(currentCar, tuning);
-  const visibleCars =
-    category === 'all'
-      ? GARAGE_CARS
-      : GARAGE_CARS.filter((entry) => entry.category === category);
+  const visibleCars = GARAGE_CARS.filter((entry) => {
+    const catOk = category === 'all' || entry.category === category;
+    const brandOk = brandFilter === 'all' || entry.brand === brandFilter;
+    return catOk && brandOk;
+  });
 
   return (
     <section className="bg-[#0e1219]/94 border border-white/12 rounded-lg p-5 md:p-6 shadow-2xl space-y-4 max-h-[75vh] overflow-y-auto">
@@ -122,7 +106,15 @@ export function GaragePanel({
           <button
             key={val}
             type="button"
-            onClick={() => setCategory(val)}
+            onClick={() => {
+              setCategory(val);
+              if (val !== 'all' && brandFilter !== 'all') {
+                const hasMatch = GARAGE_CARS.some(
+                  (e) => e.category === val && e.brand === brandFilter
+                );
+                if (!hasMatch) setBrandFilter('all');
+              }
+            }}
             className={`flex-1 min-w-[82px] py-1.5 px-2 text-[11px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
               category === val
                 ? 'bg-[#e11d48] text-white'
@@ -132,6 +124,55 @@ export function GaragePanel({
             {label}
           </button>
         ))}
+      </div>
+
+      {/* Brand Filter */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <button
+          type="button"
+          onClick={() => setBrandFilter('all')}
+          className={`px-2.5 py-1 rounded text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            brandFilter === 'all'
+              ? 'bg-[#e11d48] border-[#e11d48] text-white font-semibold'
+              : 'bg-white/[0.04] border-white/10 text-gray-300 hover:bg-white/[0.08] hover:text-white'
+          }`}
+        >
+          Wszystkie marki
+        </button>
+        {CAR_BRAND_ORDER.filter((brand) =>
+          GARAGE_CARS.some(
+            (entry) =>
+              entry.brand === brand && (category === 'all' || entry.category === category)
+          )
+        ).map((brand) => {
+          const active = brandFilter === brand;
+          const brandMatches = GARAGE_CARS.filter(
+            (entry) =>
+              entry.brand === brand && (category === 'all' || entry.category === category)
+          );
+          return (
+            <button
+              key={brand}
+              type="button"
+              onClick={() => {
+                setBrandFilter(brand);
+                if (
+                  brandMatches.length > 0 &&
+                  !brandMatches.some((entry) => entry.id === carId)
+                ) {
+                  onSelectCar(brandMatches[0].id);
+                }
+              }}
+              className={`px-2.5 py-1 rounded text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                active
+                  ? 'bg-[#e11d48] border-[#e11d48] text-white font-semibold'
+                  : 'bg-white/[0.04] border-white/10 text-gray-300 hover:bg-white/[0.08] hover:text-white'
+              }`}
+            >
+              {brand} ({brandMatches.length})
+            </button>
+          );
+        })}
       </div>
 
       {/* Car Selector */}

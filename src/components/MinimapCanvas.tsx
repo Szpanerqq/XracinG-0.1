@@ -216,6 +216,7 @@ export function MinimapCanvas({
       if (trackData.mountainCityPos) drawBadge(trackData.mountainCityPos.x, trackData.mountainCityPos.z, '#0ea5e9', 'MG');
       if (trackData.moscowPos) drawBadge(trackData.moscowPos.x, trackData.moscowPos.z, '#dc2626', 'M');
       if (trackData.tokyoPos) drawBadge(trackData.tokyoPos.x, trackData.tokyoPos.z, '#ec4899', 'TK');
+      if (trackData.gdanskPos) drawBadge(trackData.gdanskPos.x, trackData.gdanskPos.z, '#0ea5e9', 'GD');
 
       // All 12 Horizon Festival Outposts
       if (trackData.festivals) {
